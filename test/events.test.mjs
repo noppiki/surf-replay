@@ -6,6 +6,7 @@ import { parseImuCsv } from "../src/core/session.js";
 import { analyzeSession } from "../src/core/analyze.js";
 import { synthSession } from "../src/core/synth.js";
 import { scoreSeed } from "../scripts/score-detector.mjs";
+import { DEFAULT_NOSE_AXIS } from "../src/core/calib.js";
 
 for (const seed of [7, 11, 23, 42]) {
   test(`synthetic seed ${seed}: every labelled event found once, IoU >= 0.5, turns counted`, () => {
@@ -34,6 +35,17 @@ test("nose axis setting: a sensor mounted 90 deg rotated needs -y", () => {
   let i = 0; for (let k = 0; k < s.n; k++) if (s.t[k] >= ride.t0 && s.t[k] < ride.t1 && syn.truth.roll[k] > syn.truth.roll[i]) i = k;
   assert.ok(good.attitude.roll[i] > 25, `right axis: roll ${good.attitude.roll[i]} at truth ${syn.truth.roll[i]}`);
   assert.ok(Math.abs(bad.attitude.roll[i]) < Math.abs(good.attitude.roll[i]) / 2, "wrong axis reads roll as pitch");
+});
+
+test("XIAO USB-edge nose mount: the default axis reads a 180 deg mounted sensor", () => {
+  const syn = synthSession({ mountYawDeg: 180, seed: 5 });
+  const s = parseImuCsv(syn.csv, "x");
+  const good = analyzeSession(s, { noseAxis: DEFAULT_NOSE_AXIS }), bad = analyzeSession(s, { noseAxis: "+x" });
+  assert.equal(DEFAULT_NOSE_AXIS, "-x");
+  const ride = syn.labels.find((l) => l.kind === "ride");
+  let i = 0; for (let k = 0; k < s.n; k++) if (s.t[k] >= ride.t0 && s.t[k] < ride.t1 && syn.truth.roll[k] > syn.truth.roll[i]) i = k;
+  assert.ok(good.attitude.roll[i] > 25, `USB-edge nose axis: roll ${good.attitude.roll[i]} at truth ${syn.truth.roll[i]}`);
+  assert.ok(bad.attitude.roll[i] < -25, `reversed axis flips the measured rail: roll ${bad.attitude.roll[i]}`);
 });
 
 test("nose axis parallel to gravity is refused with a message", () => {
