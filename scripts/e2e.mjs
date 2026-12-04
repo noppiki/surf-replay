@@ -45,6 +45,29 @@ async function openUrl(qs, w, h) {
 }
 
 const scenarios = {
+  async samplemode() {
+    const { page, errors } = await newPage();
+    check((await page.$eval("#empty-sample", (b) => b.textContent)) === "ダミーデータで動作確認", "empty state offers a dummy-data operation check");
+    await page.click("#empty-sample");
+    await page.waitForFunction(() => window.__surf.store.get().session != null);
+    await settle(page, 400);
+    const tabs0 = await page.$$eval("#sessions button", (bs) => bs.map((b) => b.textContent));
+    check(tabs0.length === 2 && tabs0[0].startsWith("SYNTH01.CSV") && tabs0[1].startsWith("SURF001.CSV"), `sample mode opens the dummy session first (${tabs0.join(" | ")})`);
+    check((await page.$eval("#sample-badge", (b) => !b.hidden && b.textContent)) === "ダミーデータで確認中", "dummy provenance badge is visible");
+    const stats = await page.$$eval(".stat", (els) => els.map((e) => e.textContent));
+    check(stats.some((x) => x.startsWith("2ライド数")) && stats.some((x) => x.startsWith("6ターン回数")), "dummy session immediately shows 2 rides and 6 turns");
+    check((await page.$$eval("#events button", (bs) => bs.length)) === SYN.length, `dummy session shows ${SYN.length} labelled intervals`);
+    await page.screenshot({ path: join(shots, "sample-mode.png") });
+    await page.click("#open-sample");
+    await settle(page, 300);
+    const tabs1 = await page.$$eval("#sessions button", (bs) => bs.map((b) => b.textContent));
+    check(tabs1.length === 2 && tabs1[0].startsWith("SYNTH01.CSV"), "clicking sample mode again reuses the sample sessions instead of duplicating them");
+    await page.click("#sessions button:nth-child(2)");
+    await settle(page, 300);
+    check((await page.$eval("#sample-badge", (b) => !b.hidden && b.textContent)) === "机上テスト（実測）", "bench sample keeps a distinct real-measurement badge");
+    check(errors.length === 0, `no page errors (${errors.join(" | ") || "none"})`);
+    await page.close();
+  },
   async phase1() {
     const { page, errors } = await newPage();
     await page.screenshot({ path: join(shots, "p1-empty.png") });

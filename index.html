@@ -14,7 +14,7 @@
   <div class="bar-actions">
     <label class="btn" for="file">CSV を開く</label>
     <input id="file" type="file" multiple accept=".csv,.CSV,.txt,.TXT" hidden>
-    <button class="btn quiet" id="open-sample" type="button">サンプルを開く</button>
+    <button class="btn quiet" id="open-sample" type="button">サンプルモード</button>
   </div>
 </header>
 
@@ -26,6 +26,7 @@
         <button type="button" role="radio" aria-checked="false" data-mode="show">演出モード</button>
       </div>
       <p class="mode-note" id="mode-note">姿勢のみ実測ベース。ボードはその場で傾き・回転します。ヨーは相対値です。</p>
+      <span class="sample-badge" id="sample-badge" hidden></span>
     </div>
     <div class="stage-view" id="stage"></div>
     <div class="attitude" id="attitude"></div>
@@ -72,6 +73,10 @@
   <div class="empty" id="empty">
     <p class="empty-lead">サーフボードのログ（SURF001.CSV など）をここにドロップ</p>
     <p>memo.txt と BATTLOG.TXT も一緒にドロップすると添付されます。ファイルはこのブラウザの中だけで読み、どこにも送りません。</p>
+    <div class="empty-actions">
+      <button class="btn" id="empty-sample" type="button">ダミーデータで動作確認</button>
+      <p class="empty-hint">パドル、2ライド、6ターン、ワイプアウトを含む合成データを開きます。</p>
+    </div>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>
 </main>

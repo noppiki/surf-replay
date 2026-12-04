@@ -29,10 +29,14 @@ mountSidePane(store, { stats: $("stats"), events: $("events"), memoBox: $("memo-
 createScene($("stage"), store);
 
 // ---- sessions ----
+const SAMPLE_BADGE = { demo: "ダミーデータで確認中", bench: "机上テスト（実測）" };
 function selectSession(session) {
   const analysis = analyzeSession(session, store.get().settings);
   store.set({ session, analysis, events: analysis.events, turns: analysis.turns, time: 0, playing: false });
   $("empty").hidden = true;
+  const badge = SAMPLE_BADGE[session.sampleKind];
+  $("sample-badge").hidden = !badge;
+  $("sample-badge").textContent = badge || "";
   renderSessionTabs();
 }
 function addSessions(list) {
@@ -75,14 +79,21 @@ drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove
 function openSample(name) {
   const samples = window.SURF_SAMPLES || [];
   const list = name ? samples.filter((s) => s.name === name) : samples;
-  addSessions(list.map((smp) => {
+  if (!list.length) return;
+  const current = store.get().sessions;
+  const opened = list.map((smp) => current.find((s) => s.name === smp.name && s.sampleKind === smp.kind) || (() => {
     const s = parseImuCsv(smp.text, smp.name);
     s.memo = smp.memo || null;
     s.note = smp.note;
+    s.sampleKind = smp.kind || null;
     return s;
-  }));
+  })());
+  const fresh = opened.filter((s) => !current.includes(s));
+  if (fresh.length) store.set({ sessions: [...current, ...fresh] });
+  selectSession(opened[0]);
 }
 $("open-sample").addEventListener("click", () => openSample(null));
+$("empty-sample").addEventListener("click", () => openSample(null));
 
 // ---- settings ----
 $("nose-axis").addEventListener("change", (e) => {

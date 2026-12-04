@@ -57,6 +57,8 @@ button, select, input { font: inherit; color: inherit; }
 .modes button { border: 0; background: transparent; padding: 4px 12px; cursor: pointer; }
 .modes button[aria-checked="true"] { background: var(--ink); color: var(--resin); }
 .mode-note { margin: 0; font-size: 12px; color: var(--pencil); }
+.sample-badge { flex: none; border: 1.5px solid var(--takeoff); color: var(--ink); border-radius: 999px; padding: 2px 9px; font: 700 12px/1.5 var(--display); background: rgba(233,168,0,.13); }
+.sample-badge[hidden] { display: none; }
 .stage.is-show .mode-note { color: var(--ride); font-weight: 600; }
 .stage-view { flex: 1; min-height: 0; position: relative; }
 .stage-view canvas { display: block; width: 100%; height: 100%; }
@@ -108,6 +110,8 @@ button, select, input { font: inherit; color: inherit; }
 .empty[hidden] { display: none; }
 .empty-lead { font: 700 28px/1.2 var(--display); margin: 0; }
 .empty p { max-width: 36em; margin: 4px auto; }
+.empty-actions { margin-top: 14px; display: grid; justify-items: center; gap: 4px; }
+.empty-hint { font-size: 12px; color: var(--pencil); }
 .grid.drag .empty { display: grid; border-color: var(--ride); }
 .toast { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); background: var(--ink); color: var(--resin); padding: 8px 16px; border-radius: 6px; }
 .toast[hidden] { display: none; }

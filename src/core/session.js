@@ -7,7 +7,7 @@
 //   gx, gy, gz: Float32Array   angular rate, sensor frame [deg/s]
 //   amag, gmag: Float32Array   |a| [g], |omega| [deg/s] (raw, before bias removal)
 //   dtStats: { mean, min, max } [s]
-//   memo: string|null, batt: {t:number[], v:number[]}|null, files: string[]
+//   memo: string|null, batt: {t:number[], v:number[]}|null, files: string[], sampleKind: "demo"|"bench"|null
 // }
 
 const HEADER = ["time_us", "ax_g", "ay_g", "az_g", "gx_dps", "gy_dps", "gz_dps"];
@@ -58,7 +58,7 @@ export function parseImuCsv(text, name = "session.csv") {
     id: nextId++, name, n, t, ax, ay, az, gx, gy, gz, amag, gmag,
     dtStats: { mean: t[n - 1] / (n - 1), min: dmin, max: dmax },
     duration: t[n - 1], skipped,
-    memo: null, batt: null, files: [name],
+    memo: null, batt: null, files: [name], sampleKind: null,
   };
 }
 
