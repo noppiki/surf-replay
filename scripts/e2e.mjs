@@ -184,9 +184,9 @@ const scenarios = {
     await page.click('.modes button[data-mode="show"]');
     await settle(page, 400);
     const note = await page.$eval("#mode-note", (e) => e.textContent);
-    check(note.includes("創作") && note.includes("実測していません"), `show mode says the path is invented ("${note.slice(0, 24)}…")`);
+    check(note.includes("波・泡・軌跡は創作") && note.includes("実測していません"), `show mode says the wave, foam, and path are invented ("${note.slice(0, 24)}…")`);
     const stamp = await page.$eval(".stamp", (e) => !e.hidden && e.textContent);
-    check(stamp && stamp.includes("創作"), `stamp over the 3D view: "${stamp}"`);
+    check(stamp && stamp.includes("波・泡") && stamp.includes("創作"), `stamp over the 3D view names the invented wave and foam: "${stamp}"`);
     const [px, sp] = await st(page, "[Math.hypot(s.analysis.path.x[window.__surf.idx(s.time)], s.analysis.path.y[window.__surf.idx(s.time)]), s.analysis.path.speed[window.__surf.idx(s.time)]]");
     check(px > 20 && sp > 3, `board has travelled ${px.toFixed(0)} m (invented) at ${sp.toFixed(1)} m/s during the ride`);
     await page.screenshot({ path: join(shots, "p4-show-mode.png") });

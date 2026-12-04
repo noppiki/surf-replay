@@ -109,7 +109,7 @@ store.subscribe(({ mode }) => {
   document.querySelectorAll(".modes button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === mode)));
   document.querySelector(".stage").classList.toggle("is-show", mode === "show");
   $("mode-note").textContent = mode === "show"
-    ? "演出モード：ライド区間から前進を推定した創作の軌跡です。位置は実測していません。"
+    ? "演出モード：波・泡・軌跡は創作です。ボードの姿勢は実測ベースですが、位置は実測していません。"
     : "姿勢のみ実測ベース。ボードはその場で傾き・回転します。ヨーは相対値です。";
 });
 
