@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "swiftshader",
+    "fps": 1.8,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+    "canvas": [
+      872,
+      336
+    ],
+    "elapsedMs": 5077.300000190735,
+    "frames": 9,
+    "errors": []
+  },
+  {
+    "kind": "gpu",
+    "fps": 59.3,
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+    "canvas": [
+      872,
+      336
+    ],
+    "elapsedMs": 5010.099999904633,
+    "frames": 297,
+    "errors": []
+  }
+]

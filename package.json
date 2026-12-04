@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
-    "verify:fsm": "node scripts/verify-fsm.mjs && node scripts/fsm-mutants.mjs",
+    "verify:fsm": "node scripts/verify-fsm.mjs && node scripts/fsm-mutants.mjs && node scripts/verify-camera-fsm.mjs && node scripts/camera-fsm-mutants.mjs",
     "samples": "node scripts/make-samples.mjs",
     "e2e": "node scripts/e2e.mjs"
   },

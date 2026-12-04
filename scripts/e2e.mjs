@@ -31,11 +31,22 @@ async function newPage(w = 1440, h = 900) {
 }
 const st = (page, expr) => page.evaluate(`(() => { const s = window.__surf.store.get(); return ${expr}; })()`);
 const settle = (page, ms = 300) => new Promise((r) => setTimeout(r, ms));
+const camSnap = (page) => page.evaluate(() => window.__surfCamera.snapshot());
+const vecDiff = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const vecSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+async function dragCamera(page, dx = 120, dy = 42, button = "left") {
+  const box = await page.$eval("#stage canvas", (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
+  const x = box.x + box.width * 0.52, y = box.y + box.height * 0.52;
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button });
+  await page.mouse.move(x + dx, y + dy, { steps: 8 });
+  await page.mouse.up({ button });
+}
 
 const SYN = JSON.parse((await import("node:fs")).readFileSync(join(root, "samples/SYNTH01.labels.json"), "utf8"));
-async function openUrl(qs, w, h) {
+async function openUrl(qs, w, h, viewport = {}) {
   const page = await browser.newPage();
-  await page.setViewport({ width: w || 1440, height: h || 900, deviceScaleFactor: 1 });
+  await page.setViewport({ width: w || 1440, height: h || 900, deviceScaleFactor: 1, ...viewport });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`${URL_INDEX}?${qs}`, { waitUntil: "load" });
@@ -217,6 +228,140 @@ const scenarios = {
     check(errors.length === 0, `no page errors (${errors.join(" | ") || "none"})`);
     await page.close();
     (await import("node:fs")).rmSync(tmp, { recursive: true, force: true });
+  },
+  async freecamera() {
+    let { page, errors } = await openUrl("sample=SYNTH01.CSV&t=35&mode=show");
+    let snap = await camSnap(page);
+    check(snap.state === "default" && snap.writer === "default-camera", `show mode starts on the default camera (${snap.state}/${snap.writer})`);
+    check(vecDiff(snap.position, snap.defaultPosition) < 0.001, `default camera transform is the cinematic camera (delta ${vecDiff(snap.position, snap.defaultPosition).toFixed(4)})`);
+    check((await page.$eval("#camera-state", (e) => e.textContent)).includes("視点: 演出"), "camera status names the cinematic default");
+    check(await page.$eval("#camera-reset", (b) => b.disabled), "reset button is disabled while the default camera owns the view");
+
+    const before = snap;
+    await dragCamera(page);
+    await settle(page, 700);
+    snap = await camSnap(page);
+    check(snap.state === "free" && snap.writer === "orbit-controls", `drag enters the free orbit state (${snap.state}/${snap.writer})`);
+    check(vecDiff(snap.position, before.position) > 0.01, `drag changes the camera transform (moved ${vecDiff(snap.position, before.position).toFixed(3)} m)`);
+    check((await page.$eval("#camera-state", (e) => e.textContent)).includes("視点: 自由"), "camera status changes to free");
+    check(await page.$eval("#camera-reset", (b) => !b.disabled), "reset button is enabled in free view");
+    await page.screenshot({ path: join(shots, "free-camera-show-drag.png") });
+
+    const zoomBefore = snap.distance;
+    const cbox = await page.$eval("#stage canvas", (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
+    await page.mouse.move(cbox.x + cbox.width / 2, cbox.y + cbox.height / 2);
+    await page.mouse.wheel({ deltaY: -260 });
+    await settle(page, 700);
+    snap = await camSnap(page);
+    check(snap.distance < zoomBefore - 0.03, `mouse wheel zooms in free view (${zoomBefore.toFixed(2)} -> ${snap.distance.toFixed(2)} m)`);
+
+    const panBeforeRel = vecSub(snap.target, snap.board);
+    await dragCamera(page, 76, 8, "right");
+    await settle(page, 700);
+    snap = await camSnap(page);
+    const panAfterRel = vecSub(snap.target, snap.board);
+    check(vecDiff(panBeforeRel, panAfterRel) > 0.01, `right-drag pans the board-following target (offset moved ${vecDiff(panBeforeRel, panAfterRel).toFixed(3)} m)`);
+
+    await page.click("#camera-reset");
+    await settle(page, 700);
+    snap = await camSnap(page);
+    check(snap.state === "default" && vecDiff(snap.position, snap.defaultPosition) < 0.01, `reset button returns to the default camera (${snap.state}, delta ${vecDiff(snap.position, snap.defaultPosition).toFixed(4)})`);
+
+    await dragCamera(page, -100, 36);
+    await settle(page, 400);
+    await page.keyboard.press("KeyR");
+    await settle(page, 700);
+    snap = await camSnap(page);
+    check(snap.state === "default" && vecDiff(snap.position, snap.defaultPosition) < 0.01, `R key returns to the default camera (${snap.state}, delta ${vecDiff(snap.position, snap.defaultPosition).toFixed(4)})`);
+
+    await dragCamera(page, 80, -30);
+    await settle(page, 400);
+    await page.click('.modes button[data-mode="exact"]');
+    await settle(page, 500);
+    snap = await camSnap(page);
+    check(snap.state === "default" && vecDiff(snap.position, snap.defaultPosition) < 0.01, "mode switch resets to the exact-mode default camera");
+    check((await page.$eval("#camera-state", (e) => e.textContent)).includes("視点: 既定"), "exact mode status names the fixed default");
+    await page.screenshot({ path: join(shots, "free-camera-exact-default.png") });
+
+    await dragCamera(page, 110, 28);
+    await settle(page, 500);
+    snap = await camSnap(page);
+    check(snap.state === "free", "exact mode also enters free view");
+    await page.click('.modes button[data-mode="show"]');
+    await settle(page, 500);
+    snap = await camSnap(page);
+    check(snap.state === "default" && vecDiff(snap.position, snap.defaultPosition) < 0.01, "switching back to show mode resets to the cinematic default");
+
+    await dragCamera(page, 90, 25);
+    await settle(page, 500);
+    const rel0snap = await camSnap(page);
+    const rel0 = vecSub(rel0snap.target, rel0snap.board);
+    const d0 = rel0snap.distance;
+    await page.click("#play");
+    await settle(page, 1200);
+    await page.click("#play");
+    await settle(page, 250);
+    const rel1snap = await camSnap(page);
+    const rel1 = vecSub(rel1snap.target, rel1snap.board);
+    check(vecDiff(rel0, rel1) < 0.01 && Math.abs(d0 - rel1snap.distance) < 0.03,
+      `while playing, the target follows the board with the same offset (delta ${vecDiff(rel0, rel1).toFixed(4)} m) and distance (d ${d0.toFixed(3)} -> ${rel1snap.distance.toFixed(3)})`);
+
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
+    await settle(page, 400);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    check(overflow === 0, `free camera controls at 390 px wide: no horizontal scroll (${overflow}px)`);
+    await page.close();
+
+    ({ page, errors } = await openUrl("sample=SYNTH01.CSV&t=35&mode=show&cam=free&az=120&el=25&dist=5"));
+    snap = await camSnap(page);
+    const horizontal = Math.hypot(snap.position[0] - snap.target[0], snap.position[2] - snap.target[2]);
+    const elevation = Math.atan2(snap.position[1] - snap.target[1], horizontal) * 180 / Math.PI;
+    check(snap.state === "free" && Math.abs(snap.distance - 5) < 0.02 && Math.abs(elevation - 25) < 1.5,
+      `URL camera spec opens a reproducible free view (state ${snap.state}, dist ${snap.distance.toFixed(3)}, el ${elevation.toFixed(1)})`);
+    check(snap.position[1] - snap.waterY >= 0.034, `camera stays above the local water surface (clearance ${(snap.position[1] - snap.waterY).toFixed(2)} m)`);
+    await page.screenshot({ path: join(shots, "free-camera-url-az120.png") });
+    check(errors.length === 0, `no page errors in free camera scenario (${errors.join(" | ") || "none"})`);
+    await page.close();
+
+    const touchCtx = await openUrl("sample=SYNTH01.CSV&t=35&mode=exact", 390, 844, { hasTouch: true, isMobile: true });
+    const tpage = touchCtx.page;
+    check((await tpage.$eval("#stage canvas", (el) => getComputedStyle(el).touchAction)) === "none", "canvas opts out of browser touch gestures");
+    const touchBox = await tpage.$eval("#stage canvas", (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
+    const tx = touchBox.x + touchBox.width / 2, ty = touchBox.y + touchBox.height / 2;
+    const one = await tpage.touchscreen.touchStart(tx - 35, ty);
+    await one.move(tx + 42, ty + 24);
+    await one.end();
+    await settle(tpage, 700);
+    let tsnap = await camSnap(tpage);
+    check(tsnap.state === "free" && tsnap.writer === "orbit-controls", "one-finger drag rotates into touch free view");
+
+    await tpage.click("#camera-reset");
+    await settle(tpage, 700);
+    tsnap = await camSnap(tpage);
+    const twoD0 = tsnap.distance;
+    const twoRel0 = vecSub(tsnap.target, tsnap.board);
+    let ta = await tpage.touchscreen.touchStart(tx - 45, ty);
+    let tb = await tpage.touchscreen.touchStart(tx + 45, ty);
+    for (let k = 1; k <= 4; k++) { await ta.move(tx - 45 + 18 * k, ty); await tb.move(tx + 45 + 18 * k, ty); }
+    await ta.end(); await tb.end();
+    await settle(tpage, 900);
+    tsnap = await camSnap(tpage);
+    check(Math.abs(tsnap.distance - twoD0) < 0.03 && vecDiff(vecSub(tsnap.target, tsnap.board), twoRel0) > 0.05,
+      `two-finger translation pans without changing distance (d ${twoD0.toFixed(2)} -> ${tsnap.distance.toFixed(2)}, target offset ${vecDiff(vecSub(tsnap.target, tsnap.board), twoRel0).toFixed(2)} m)`);
+
+    await tpage.click("#camera-reset");
+    await settle(tpage, 700);
+    tsnap = await camSnap(tpage);
+    const pinchD0 = tsnap.distance;
+    ta = await tpage.touchscreen.touchStart(tx - 70, ty);
+    tb = await tpage.touchscreen.touchStart(tx + 70, ty);
+    for (let k = 1; k <= 4; k++) { await ta.move(tx - 70 + 13 * k, ty); await tb.move(tx + 70 - 13 * k, ty); }
+    await ta.end(); await tb.end();
+    await settle(tpage, 900);
+    tsnap = await camSnap(tpage);
+    check(Math.abs(tsnap.distance - pinchD0) > 0.25, `pinch zoom changes camera distance (${pinchD0.toFixed(2)} -> ${tsnap.distance.toFixed(2)} m)`);
+    check(touchCtx.errors.length === 0, `no page errors in touch scenario (${touchCtx.errors.join(" | ") || "none"})`);
+    await tpage.close();
   },
 };
 

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { cameraWriter, freeOffsetFromSpec, parseCameraUrl, transitionCameraState } from "./camera.js";
 import { halfWidth } from "./planform.js";
 import { indexAt } from "../core/session.js";
 import { breakingMask, peelHeightScale, windowedCurlScale, CURL_SCALE_MIN } from "../core/curl.js";
@@ -459,6 +461,18 @@ export function createScene(container, store) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x537a77, 1.45));
   const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(2, 4, 3); scene.add(sun);
 
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.09;
+  controls.rotateSpeed = 0.55;
+  controls.zoomSpeed = 0.85;
+  controls.panSpeed = 0.75;
+  controls.screenSpacePanning = false; // pan across the water plane, so the camera cannot be pulled under it
+  controls.minDistance = 0.8;
+  controls.maxDistance = 12;
+  controls.minPolarAngle = 0.04;
+  controls.maxPolarAngle = Math.PI / 2 - 0.03;
+
   const board = boardMesh(); scene.add(board);
   const lab = tank(); scene.add(lab);
   const sea = ocean(); scene.add(sea);
@@ -472,6 +486,160 @@ export function createScene(container, store) {
   scene.add(trail);
   const stamp = document.createElement("div"); stamp.className = "stamp stamp-chip"; stamp.hidden = true; container.append(stamp);
 
+  const stateEl = document.getElementById("camera-state");
+  const resetButton = document.getElementById("camera-reset");
+  let cameraState = "default";
+  let returning = null;
+  let lastBoardFocus = null;
+  let lastContext = null;
+  const currentBoardFocus = new THREE.Vector3();
+  const currentDefaultPosition = new THREE.Vector3(-2.75, 0.95, 0.55);
+  const currentDefaultTarget = new THREE.Vector3(0.2, -0.05, 0);
+  const delta = new THREE.Vector3();
+  let currentWaterY = null;
+  let renderQueued = false;
+
+  function requestRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => { renderQueued = false; render(); });
+  }
+
+  function syncCameraUi(mode = store.get().mode) {
+    if (!stateEl || !resetButton) return;
+    const label = cameraState === "free" ? "自由" : cameraState === "returning" ? "戻り中" : mode === "show" ? "演出" : "既定";
+    stateEl.textContent = `視点: ${label}`;
+    stateEl.dataset.camera = cameraState;
+    resetButton.disabled = cameraState === "default";
+  }
+
+  function clampFreeDistance() {
+    const offset = camera.position.clone().sub(controls.target);
+    if (offset.lengthSq() < 1e-8) offset.set(2.5, 1.2, 2.5);
+    offset.setLength(Math.max(controls.minDistance, Math.min(controls.maxDistance, offset.length())));
+    camera.position.copy(controls.target).add(offset);
+  }
+
+  function sendCameraEvent(event) {
+    const prev = cameraState;
+    const next = transitionCameraState(cameraState, event);
+    if (next === prev) { syncCameraUi(); return; }
+    cameraState = next;
+    if (next === "free") {
+      returning = null;
+      if (prev === "default") {
+        controls.target.copy(currentBoardFocus);
+        clampFreeDistance();
+      }
+      lastBoardFocus = currentBoardFocus.clone();
+    } else if (next === "returning") {
+      returning = {
+        started: performance.now(),
+        fromPosition: camera.position.clone(),
+        fromTarget: controls.target.clone(),
+      };
+    } else if (next === "default") {
+      returning = null;
+      lastBoardFocus = null;
+    }
+    syncCameraUi();
+    requestRender();
+  }
+
+  controls.addEventListener("start", () => sendCameraEvent("ORBIT"));
+  controls.addEventListener("change", requestRender);
+  resetButton?.addEventListener("click", () => sendCameraEvent("RESET"));
+  document.addEventListener("keydown", (e) => {
+    if ((e.key === "r" || e.key === "R") && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || "")) {
+      sendCameraEvent("RESET");
+    }
+  });
+
+  function updateCameraRig(defaultPosition, defaultTarget, boardFocus, surfaceHeightAt) {
+    currentBoardFocus.copy(boardFocus);
+    currentDefaultPosition.copy(defaultPosition);
+    currentDefaultTarget.copy(defaultTarget);
+    const enforceAboveWater = () => {
+      currentWaterY = surfaceHeightAt(camera.position.x, camera.position.z);
+      const minY = currentWaterY + 0.035;
+      if (camera.position.y < minY) {
+        camera.position.y = minY;
+        camera.lookAt(controls.target);
+      }
+    };
+    if (cameraState === "default") {
+      camera.position.copy(defaultPosition);
+      camera.lookAt(defaultTarget);
+      controls.target.copy(boardFocus);
+      currentWaterY = surfaceHeightAt(camera.position.x, camera.position.z);
+      return;
+    }
+    if (cameraState === "free") {
+      if (!lastBoardFocus) {
+        controls.target.copy(boardFocus);
+        clampFreeDistance();
+        lastBoardFocus = boardFocus.clone();
+      } else {
+        delta.copy(boardFocus).sub(lastBoardFocus);
+        if (delta.lengthSq() > 0) {
+          controls.target.add(delta);
+          camera.position.add(delta);
+          lastBoardFocus.copy(boardFocus);
+        }
+      }
+      controls.update();
+      enforceAboveWater();
+      return;
+    }
+    if (!returning) {
+      returning = { started: performance.now(), fromPosition: camera.position.clone(), fromTarget: controls.target.clone() };
+    }
+    const t = Math.min(1, (performance.now() - returning.started) / 400);
+    const k = t * t * (3 - 2 * t);
+    camera.position.lerpVectors(returning.fromPosition, defaultPosition, k);
+    controls.target.lerpVectors(returning.fromTarget, defaultTarget, k);
+    camera.lookAt(controls.target);
+    enforceAboveWater();
+    if (t >= 1) {
+      sendCameraEvent("DONE");
+      camera.position.copy(defaultPosition);
+      camera.lookAt(defaultTarget);
+    } else {
+      requestRender();
+    }
+  }
+
+  function applyCameraParams(params) {
+    const spec = parseCameraUrl(params);
+    if (!spec) return false;
+    sendCameraEvent("LOAD_FREE");
+    const o = freeOffsetFromSpec(spec);
+    controls.target.copy(currentBoardFocus);
+    camera.position.set(currentBoardFocus.x + o.x, currentBoardFocus.y + o.y, currentBoardFocus.z + o.z);
+    camera.lookAt(controls.target);
+    lastBoardFocus = currentBoardFocus.clone();
+    controls.update();
+    syncCameraUi();
+    requestRender();
+    return true;
+  }
+
+  window.__surfCamera = {
+    snapshot() {
+      return {
+        state: cameraState,
+        writer: cameraWriter(cameraState),
+        position: camera.position.toArray(),
+        target: controls.target.toArray(),
+        board: currentBoardFocus.toArray(),
+        distance: camera.position.distanceTo(controls.target),
+        defaultPosition: currentDefaultPosition.toArray(),
+        defaultTarget: currentDefaultTarget.toArray(),
+        waterY: currentWaterY,
+      };
+    },
+  };
+
   let lastPath = null;
   function render() {
     const { session, analysis, events, time, mode } = store.get();
@@ -479,11 +647,21 @@ export function createScene(container, store) {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
+    const context = { mode, session };
+    if (!lastContext || lastContext.mode !== mode || lastContext.session !== session) {
+      if (lastContext) sendCameraEvent("CONTEXT");
+      lastContext = context;
+      syncCameraUi(mode);
+    }
     const show = mode === "show" && analysis?.path;
     lab.visible = !show; sea.visible = !!show; trail.visible = !!show && SHOW_VARIANT === "flow"; stamp.hidden = !show;
     const att = analysis?.attitude;
     const i = session ? indexAt(session.t, time) : 0;
     if (att) board.quaternion.copy(toThreeQuat(att.quat, 4 * i)); else board.quaternion.identity();
+    const defaultPosition = new THREE.Vector3();
+    const defaultTarget = new THREE.Vector3();
+    const boardFocus = new THREE.Vector3();
+    let surfaceHeightAt = () => -0.088;
     if (show) {
       const P = analysis.path;
       const pos = new THREE.Vector3(P.x[i], 0, -P.y[i]);
@@ -507,6 +685,7 @@ export function createScene(container, store) {
         window.__curlDebug = { time, scale: 0, intensity: 0, input: null, components: null };
       }
       const heightAt = (x, z) => waveHeightWorld(x, z, time, frame, wipeout) + sea.position.y;
+      surfaceHeightAt = heightAt;
       const surfaceY = heightAt(pos.x, pos.z);
       const normal = waveNormalWorld(pos.x, pos.z, time, frame, wipeout);
       const clearance = 0.052;
@@ -529,20 +708,24 @@ export function createScene(container, store) {
       spray.userData.update(board.position, boardForward, boardSide, time, ride, wipeout, turn);
       const fx = frame?.fx ?? Math.cos(yaw), fz = frame?.fz ?? -Math.sin(yaw);
       const sx = frame?.sx ?? Math.sin(yaw), sz = frame?.sz ?? Math.cos(yaw);
-      camera.position.set(
+      defaultPosition.set(
         pos.x + fx * 2.65 + sx * 2.95,
         board.position.y + 1.02,
         pos.z + fz * 2.65 + sz * 2.95,
       );
-      camera.lookAt(pos.x - fx * 0.48, board.position.y + 0.04, pos.z - fz * 0.48);
+      defaultTarget.set(pos.x - fx * 0.48, board.position.y + 0.04, pos.z - fz * 0.48);
+      boardFocus.copy(board.position);
     } else {
       board.position.set(0, 0, 0);
       crestFoam.visible = foamTrail.visible = spray.visible = curlLip.visible = contactFoam.visible = lipSpray.visible = false;
-      camera.position.set(-2.75, 0.95, 0.55); camera.lookAt(0.2, -0.05, 0);
+      defaultPosition.set(-2.75, 0.95, 0.55);
+      defaultTarget.set(0.2, -0.05, 0);
+      boardFocus.copy(board.position);
     }
+    updateCameraRig(defaultPosition, defaultTarget, boardFocus, surfaceHeightAt);
     renderer.render(scene, camera);
   }
   new ResizeObserver(render).observe(container);
   store.subscribe(render);
-  return { render, renderer };
+  return { render, renderer, applyCameraParams };
 }

@@ -27,7 +27,7 @@ createCharts($("charts"), store, TRACKS);
 createPlanform($("planform"), store);
 mountSidePane(store, { stats: $("stats"), events: $("events"), memoBox: $("memo-box"), memo: $("memo"), calib: $("calib-info") });
 
-createScene($("stage"), store);
+const scene3d = createScene($("stage"), store);
 
 // ---- sessions ----
 const SAMPLE_BADGE = { demo: "ダミーデータで確認中", bench: "机上テスト（実測）" };
@@ -156,4 +156,5 @@ if (params.has("sample")) {
   if (params.has("t")) store.set({ time: Number(params.get("t")) });
   if (params.has("mode")) store.set({ mode: params.get("mode") });
 }
+scene3d.applyCameraParams(params);
 window.__surf = { store, openSample, idx: (t) => indexOf(store.get().session, t) };
