@@ -33,4 +33,9 @@
 
 ### Deployed artifact
 
-（公開後に記入）
+- Pull request: https://github.com/noppiki/surf-replay/pull/1
+- Merged commit: `48afe170e6e107d1d696d189977cb96c4bba352b`
+- GitHub Pages build for that commit: `built` at 2026-12-04T08:56:08Z.
+- Live verification opened https://noppiki.github.io/surf-replay/ in headless Chrome, clicked **ダミーデータで動作確認**, switched to **演出モード**, and clicked the first detected ride event.
+- Result: HTTP 200; `SYNTH01.CSV` selected; dummy-data badge shown; 2 rides, 6 turns, 2 takeoffs, 1 wipeout, and 7 event rows shown; ride event seeked to 30 s; one WebGL canvas rendered; console errors 0; HTTP 4xx/5xx responses 0; horizontal overflow 0 px at 1440 px viewport width.
+- Live screenshot: `docs/screens/deployed-wave-show.png`. It shows the raised wave shoulder, whitewater behind the board, wake marks, spray, the invented-path stamp, and the explicit note that wave/foam/path are creative visualisation rather than measurements.
