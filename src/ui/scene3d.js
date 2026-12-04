@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { halfWidth } from "./planform.js";
 import { indexAt } from "../core/session.js";
+import { breakingMask, peelHeightScale, windowedCurlScale, CURL_SCALE_MIN } from "../core/curl.js";
 
 // World frame (x nose-forward at yaw 0, y left, z up) -> three.js (y up): (x, y, z) -> (x, z, -y)
 export const toThreeQuat = (q, k) => new THREE.Quaternion(q[k + 1], q[k + 3], -q[k + 2], q[k]);
@@ -118,16 +119,24 @@ function waveHeightWorld(x, z, time, frame, wipeout = 0) {
   const small = 0.045 * Math.sin(0.36 * x - 0.82 * time) + 0.026 * Math.sin(0.74 * z + 0.19 * x - 0.53 * time);
   if (!frame) return small;
   const { d, lateral } = waveCoords(x, z, time, frame);
+  const rel = lateral - (frame.breakLat ?? 0);
   const width = d >= 0 ? 2.35 : 3.55;
-  const shoulder = 0.78 + 0.22 * Math.exp(-Math.pow((lateral + 1.5) / 15, 2));
-  const face = frame.height * shoulder * sech2(d / width);
+  const dynamicHeight = 0.88 + 0.20 * (frame.curlScale ?? CURL_SCALE_MIN);
+  const face = frame.height * dynamicHeight * peelHeightScale(rel) * sech2(d / width);
   const chop = 0.014 * Math.sin(2.1 * x + 1.3 * z + 2.7 * time) + 0.011 * Math.sin(1.6 * z - 2.2 * time);
   const chaos = wipeout * 0.08 * Math.sin(4.2 * x + 3.1 * z + 5.5 * time);
   return small + face + chop + chaos;
 }
 
+function waveNormalWorld(x, z, time, frame, wipeout = 0) {
+  const e = 0.09;
+  const dx = (waveHeightWorld(x + e, z, time, frame, wipeout) - waveHeightWorld(x - e, z, time, frame, wipeout)) / (2 * e);
+  const dz = (waveHeightWorld(x, z + e, time, frame, wipeout) - waveHeightWorld(x, z - e, time, frame, wipeout)) / (2 * e);
+  return new THREE.Vector3(-dx, 1, -dz).normalize();
+}
+
 function ocean() {
-  const geo = new THREE.PlaneGeometry(62, 62, 148, 148);
+  const geo = new THREE.PlaneGeometry(62, 62, 120, 120);
   geo.rotateX(-Math.PI / 2);
   const colors = new Float32Array(geo.attributes.position.count * 3);
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -143,7 +152,9 @@ function ocean() {
       const h = waveHeightWorld(x, z, time, frame, wipeout);
       p.setY(i, h);
       const q = frame ? clamp01(h / (H * 0.95)) : 0.18;
-      const foamy = frame ? clamp01(1 - Math.abs(waveCoords(x, z, time, frame).d + 0.25) / 0.8) : 0;
+      const wc = frame ? waveCoords(x, z, time, frame) : null;
+      const rel = wc ? wc.lateral - (frame.breakLat ?? 0) : 0;
+      const foamy = frame ? clamp01(1 - Math.abs(wc.d + 0.25) / 0.8) * breakingMask(rel) : 0;
       c.setXYZ(i,
         0.055 + 0.18 * q + 0.26 * foamy,
         0.31 + 0.31 * q + 0.28 * foamy,
@@ -206,7 +217,8 @@ function crestFoamMesh() {
     const brx = boardPos.x - frame.x0, brz = boardPos.z - frame.z0;
     const boardLat = brx * frame.sx + brz * frame.sz;
     for (let k = 0; k < N; k++) {
-      const lateral = boardLat + (rand(k, 4) - 0.5) * 20;
+      const lateral = boardLat - 4.2 + rand(k, 4) * 7.0;
+      const mask = breakingMask(lateral - boardLat);
       const behind = Math.pow(rand(k, 5), 1.8) * 2.8;
       const d = 0.12 - behind + (rand(k, 6) - 0.5) * 0.3;
       const along = phase + d;
@@ -215,7 +227,7 @@ function crestFoamMesh() {
       const lip = behind < 0.35 ? 1.25 : 1;
       dummy.position.set(x, heightAt(x, z) + 0.038 + 0.025 * rand(k, 8), z);
       dummy.rotation.set(0, Math.atan2(frame.sz, frame.sx) + (rand(k, 9) - 0.5) * 0.32, 0);
-      dummy.scale.set((0.045 + 0.12 * rand(k, 10)) * lip, 1, 0.018 + 0.065 * rand(k, 11));
+      dummy.scale.set((0.045 + 0.12 * rand(k, 10)) * lip * mask, 1, (0.018 + 0.065 * rand(k, 11)) * mask);
       dummy.updateMatrix();
       mesh.setMatrixAt(k, dummy.matrix);
     }
@@ -266,7 +278,7 @@ function foamTrailMesh() {
 
 
 function curlLipMesh() {
-  const NU = 16, NV = 60;
+  const NU = 18, NV = 72;
   const positions = new Float32Array((NU + 1) * (NV + 1) * 3);
   const colors = new Float32Array((NU + 1) * (NV + 1) * 3);
   const geo = new THREE.BufferGeometry();
@@ -279,35 +291,38 @@ function curlLipMesh() {
   geo.setIndex(idx);
   for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
     const u = i / NU, n = (j * (NU + 1) + i) * 3;
-    const foam = Math.max(u < 0.16 ? 1 - u / 0.16 : 0, u > 0.68 ? (u - 0.68) / 0.32 : 0);
-    colors[n] = 0.12 + 0.72 * foam; colors[n + 1] = 0.48 + 0.46 * foam; colors[n + 2] = 0.49 + 0.45 * foam;
+    const foam = Math.max(u < 0.12 ? (1 - u / 0.12) * 0.35 : 0, u > 0.48 ? (u - 0.48) / 0.52 : 0);
+    colors[n] = 0.10 + 0.78 * foam; colors[n + 1] = 0.42 + 0.52 * foam; colors[n + 2] = 0.46 + 0.48 * foam;
   }
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.2, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false });
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.32, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
-  mesh.userData.update = (time, frame, boardPos, strength) => {
+  mesh.userData.update = (time, frame, boardPos, strength, curlScale = CURL_SCALE_MIN) => {
     mesh.visible = !!frame && strength > 0.03;
-    mat.opacity = 0.62 * Math.min(1, strength + 0.15);
+    mat.opacity = 0.42 * Math.min(1, strength + 0.10);
     if (!mesh.visible) return;
     const phase = frame.speed * (time - frame.t0) - 1.4;
     const brx = boardPos.x - frame.x0, brz = boardPos.z - frame.z0;
     const boardLat = brx * frame.sx + brz * frame.sz;
     for (let j = 0; j <= NV; j++) {
       const q = j / NV * 2 - 1;
-      const lateral = boardLat + q * 7.2;
-      const endFade = Math.pow(Math.max(0, Math.cos(q * Math.PI / 2)), 1.25);
-      const shoulder = 0.78 + 0.22 * Math.exp(-Math.pow((lateral + 1.5) / 15, 2));
-      const crestH = frame.height * shoulder;
+      const lateral = boardLat + q * 8.4;
+      const rel = lateral - boardLat;
+      const endFade = Math.pow(Math.max(0, Math.cos(q * Math.PI / 2)), 1.6);
+      const localCurl = strength * curlScale * breakingMask(rel) * endFade;
       for (let i = 0; i <= NU; i++) {
         const u = i / NU;
-        const curl = strength * (0.12 + 0.88 * endFade);
-        const theta = Math.PI / 2 - u * 1.55 * Math.PI;
-        const dd = (0.28 + 0.58 * Math.cos(theta) + 0.36 * u) * curl;
-        const along = phase + dd + 0.05 * Math.sin(lateral * 0.63 + time * 1.1);
+        const throwOut = (0.10 + 0.56 * Math.pow(u, 1.25)) * localCurl;
+        const ripple = 0.045 * localCurl * Math.sin(lateral * 1.7 + u * 4.2 + time * 1.25);
+        const dd = 0.03 + throwOut + ripple;
+        const along = phase + dd + 0.035 * Math.sin(lateral * 0.63 + time * 0.8);
         const x = frame.x0 + frame.fx * along + frame.sx * lateral;
         const z = frame.z0 + frame.fz * along + frame.sz * lateral;
-        const y = -0.12 + crestH + (-0.43 + 0.58 * Math.sin(theta) - 0.18 * u * u) * curl;
+        const crestH = frame.height * (0.88 + 0.20 * curlScale) * peelHeightScale(rel);
+        const small = 0.045 * Math.sin(0.36 * x - 0.82 * time) + 0.026 * Math.sin(0.74 * z + 0.19 * x - 0.53 * time);
+        const sheetLift = (0.13 * Math.sin(Math.PI * u) - 0.34 * u * u) * localCurl;
+        const y = -0.12 + small + crestH + sheetLift + 0.018 * localCurl * Math.sin(lateral * 2.3 + u * 5.1);
         const n = (j * (NU + 1) + i) * 3;
         positions[n] = x; positions[n + 1] = y; positions[n + 2] = z;
       }
@@ -316,6 +331,81 @@ function curlLipMesh() {
     geo.computeVertexNormals();
   };
   return mesh;
+}
+
+function noisyRingGeometry() {
+  const geo = new THREE.RingGeometry(0.78, 1, 72, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    const a = Math.atan2(y, x);
+    const wobble = 1 + 0.055 * Math.sin(3 * a + 0.4) + 0.035 * Math.sin(7 * a + 1.2);
+    pos.setXY(i, x * wobble, y * wobble);
+  }
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+function contactFoamMesh() {
+  const shadowGeo = new THREE.CircleGeometry(1, 40);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const ringGeo = noisyRingGeometry();
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x07555a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const mesh = new THREE.Group();
+  const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+  const foam = new THREE.Mesh(ringGeo, foamMat);
+  shadow.scale.set(1.08, 1, 1.16);
+  foam.position.y = 0.006;
+  mesh.add(shadow, foam);
+  mesh.userData.update = (pos, yaw, heightAt, strength) => {
+    mesh.visible = strength > 0.02;
+    shadowMat.opacity = 0.32 * strength;
+    foamMat.opacity = 0.48 * strength;
+    if (!mesh.visible) return;
+    const back = 0.12;
+    const x = pos.x - Math.cos(yaw) * back;
+    const z = pos.z + Math.sin(yaw) * back;
+    mesh.position.set(x, heightAt(x, z) + 0.026, z);
+    mesh.rotation.set(0, yaw, 0);
+    mesh.scale.set(1.05, 1, 0.40);
+  };
+  return mesh;
+}
+
+function lipSprayPoints() {
+  const N = 170;
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array(N * 3);
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.052, map: sprayTexture(), transparent: true, opacity: 0, depthWrite: false, alphaTest: 0.03 });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.userData.update = (time, frame, boardPos, strength, curlScale, heightAt) => {
+    points.visible = !!frame && strength > 0.03;
+    mat.opacity = 0.36 * strength;
+    if (!points.visible) return;
+    const phase = frame.speed * (time - frame.t0) - 1.4;
+    const brx = boardPos.x - frame.x0, brz = boardPos.z - frame.z0;
+    const boardLat = brx * frame.sx + brz * frame.sz;
+    for (let k = 0; k < N; k++) {
+      const lateral = boardLat - 3.8 + 3.6 * rand(k, 71) + 0.06 * Math.sin(time * 2.1 + k);
+      const mask = breakingMask(lateral - boardLat);
+      if (mask < 0.04) {
+        positions[3 * k] = 0; positions[3 * k + 1] = -20; positions[3 * k + 2] = 0;
+        continue;
+      }
+      const along = phase + 0.12 + (0.15 + 0.68 * rand(k, 72)) * curlScale;
+      const x = frame.x0 + frame.fx * along + frame.sx * lateral;
+      const z = frame.z0 + frame.fz * along + frame.sz * lateral;
+      const lift = (0.035 + 0.34 * rand(k, 73)) * curlScale * mask;
+      positions[3 * k] = x;
+      positions[3 * k + 1] = heightAt(x, z) + lift + 0.025 * Math.sin(time * 5.0 + k);
+      positions[3 * k + 2] = z;
+    }
+    geo.attributes.position.needsUpdate = true;
+  };
+  return points;
 }
 
 function sprayTexture() {
@@ -382,6 +472,8 @@ export function createScene(container, store) {
   const crestFoam = crestFoamMesh(); crestFoam.renderOrder = 3; scene.add(crestFoam);
   const foamTrail = foamTrailMesh(); foamTrail.renderOrder = 3; scene.add(foamTrail);
   const curlLip = curlLipMesh(); curlLip.renderOrder = 2; scene.add(curlLip);
+  const contactFoam = contactFoamMesh(); contactFoam.renderOrder = 3; scene.add(contactFoam);
+  const lipSpray = lipSprayPoints(); lipSpray.renderOrder = 4; scene.add(lipSpray);
   const spray = sprayPoints(); spray.renderOrder = 4; scene.add(spray);
   const trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0xd63a78, dashSize: 0.25, gapSize: 0.18, transparent: true, opacity: 0.12 }));
   scene.add(trail);
@@ -406,8 +498,26 @@ export function createScene(container, store) {
       const ride = Math.max(eventEnergy(events, time, ["ride"]), 0.65 * eventEnergy(events, time, ["takeoff"]));
       const wipeout = eventEnergy(events, time, ["wipeout"], 1.2);
       const frame = rideFrame(events, session, P, att, time);
+      let curlScale = CURL_SCALE_MIN;
+      if (frame) {
+        const brx = pos.x - frame.x0, brz = pos.z - frame.z0;
+        frame.breakLat = brx * frame.sx + brz * frame.sz;
+        const board = analysis.board;
+        const curl = windowedCurlScale({
+          t: session.t, speed: P.speed, pitch: att.pitch, roll: att.roll,
+          gx: board.gx, gy: board.gy, gz: board.gz,
+        }, i);
+        curlScale = curl.scale;
+        frame.curlScale = curlScale;
+        window.__curlDebug = { time, scale: curl.scale, intensity: curl.intensity, input: curl.input, components: curl.components };
+      } else {
+        window.__curlDebug = { time, scale: 0, intensity: 0, input: null, components: null };
+      }
       const heightAt = (x, z) => waveHeightWorld(x, z, time, frame, wipeout) + sea.position.y;
-      board.position.copy(pos).setY(heightAt(pos.x, pos.z) + 0.055);
+      const surfaceY = heightAt(pos.x, pos.z);
+      const normal = waveNormalWorld(pos.x, pos.z, time, frame, wipeout);
+      const clearance = 0.052;
+      board.position.set(pos.x + normal.x * clearance, surfaceY + normal.y * clearance, pos.z + normal.z * clearance);
       sea.userData.update(time, pos, frame, wipeout);
       if (P !== lastPath) {
         const pts = []; for (let k = 0; k < session.n; k += 5) pts.push(new THREE.Vector3(P.x[k], 0.09, -P.y[k]));
@@ -416,8 +526,11 @@ export function createScene(container, store) {
       const boardForward = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
       const boardSide = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
       const turn = att ? clamp01(Math.abs(att.roll[i] || 0) / 34) : 0;
-      crestFoam.userData.update(time, frame, pos, Math.max(ride, wipeout * 0.9), heightAt);
-      curlLip.userData.update(time, frame, pos, Math.max(ride, wipeout * 0.8));
+      const lipStrength = Math.max(0, ride * (1 - 0.90 * wipeout));
+      crestFoam.userData.update(time, frame, pos, Math.max(ride * 0.88, wipeout), heightAt);
+      curlLip.userData.update(time, frame, pos, lipStrength, curlScale);
+      contactFoam.userData.update(pos, yaw, heightAt, Math.max(0.48, ride * 0.65) * (1 - 0.75 * wipeout));
+      lipSpray.userData.update(time, frame, pos, lipStrength, curlScale, heightAt);
       stamp.textContent = `創作: 位置・波・泡  ${P.speed[i].toFixed(1)} m/s`;
       foamTrail.userData.update(session, P, time, Math.max(ride * 0.82, wipeout), heightAt);
       spray.userData.update(board.position, boardForward, boardSide, time, ride, wipeout, turn);
@@ -431,7 +544,7 @@ export function createScene(container, store) {
       camera.lookAt(pos.x - fx * 0.48, board.position.y + 0.04, pos.z - fz * 0.48);
     } else {
       board.position.set(0, 0, 0);
-      crestFoam.visible = foamTrail.visible = spray.visible = curlLip.visible = false;
+      crestFoam.visible = foamTrail.visible = spray.visible = curlLip.visible = contactFoam.visible = lipSpray.visible = false;
       camera.position.set(-2.75, 0.95, 0.55); camera.lookAt(0.2, -0.05, 0);
     }
     renderer.render(scene, camera);

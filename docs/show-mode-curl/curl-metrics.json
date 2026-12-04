@@ -1,0 +1,108 @@
+[
+  {
+    "label": "paddle",
+    "time": 20,
+    "debug": {
+      "time": 20,
+      "scale": 0,
+      "intensity": 0,
+      "input": null,
+      "components": null
+    }
+  },
+  {
+    "label": "takeoff",
+    "time": 28.6,
+    "debug": {
+      "time": 28.6,
+      "scale": 0.59053495966431,
+      "intensity": 0.2162076302527846,
+      "input": {
+        "speed": 1.8036433560507639,
+        "tiltDeg": 7.524188202958052,
+        "angularRateDegS": 50.293951574538816
+      },
+      "components": {
+        "speedN": 0.14611697382741162,
+        "tiltN": 0.14138088134243912,
+        "rateN": 0.5036743946817352
+      }
+    }
+  },
+  {
+    "label": "bottom-turn-proxy",
+    "time": 31,
+    "debug": {
+      "time": 31,
+      "scale": 0.9395003974359446,
+      "intensity": 0.7530775345168378,
+      "input": {
+        "speed": 4.828018011365618,
+        "tiltDeg": 35.09858813149635,
+        "angularRateDegS": 52.03035884798537
+      },
+      "components": {
+        "speedN": 0.6960032747937487,
+        "tiltN": 1,
+        "rateN": 0.5253794855998171
+      }
+    }
+  },
+  {
+    "label": "top-turn-proxy",
+    "time": 34,
+    "debug": {
+      "time": 34,
+      "scale": 1.002750770668677,
+      "intensity": 0.8503858010287336,
+      "input": {
+        "speed": 6.126161547674649,
+        "tiltDeg": 32.9367817640738,
+        "angularRateDegS": 51.485514335320374
+      },
+      "components": {
+        "speedN": 0.9320293723044817,
+        "tiltN": 0.9355244301273062,
+        "rateN": 0.5185689291915047
+      }
+    }
+  },
+  {
+    "label": "trim-35s",
+    "time": 35,
+    "debug": {
+      "time": 35,
+      "scale": 0.8457723857080301,
+      "intensity": 0.6088805933969694,
+      "input": {
+        "speed": 6.3138547459164185,
+        "tiltDeg": 8.881509682029133,
+        "angularRateDegS": 38.26549438149058
+      },
+      "components": {
+        "speedN": 0.9661554083484397,
+        "tiltN": 0.1837971775634104,
+        "rateN": 0.3533186797686323
+      }
+    }
+  },
+  {
+    "label": "wipeout",
+    "time": 72.5,
+    "debug": {
+      "time": 72.5,
+      "scale": 0.9863260836940511,
+      "intensity": 0.8251170518370015,
+      "input": {
+        "speed": 4.576287570207016,
+        "tiltDeg": 50.13341205128255,
+        "angularRateDegS": 467.3308165993954
+      },
+      "components": {
+        "speedN": 0.6502341036740028,
+        "tiltN": 1,
+        "rateN": 1
+      }
+    }
+  }
+]
