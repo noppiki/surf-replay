@@ -44,6 +44,20 @@ async function openUrl(qs, w, h) {
   return { page, errors };
 }
 
+async function chipGeometry(page) {
+  return page.evaluate(() => {
+    const e = document.querySelector(".stage-view .stamp");
+    if (!e) return null;
+    const r = e.getBoundingClientRect(), v = document.querySelector("#stage").getBoundingClientRect();
+    return { hidden: e.hidden, text: e.textContent, w: r.width, h: r.height, right: v.right - r.right, bottom: v.bottom - r.bottom, transform: getComputedStyle(e).transform };
+  });
+}
+function checkSmallChip(chip, label) {
+  check(chip && !chip.hidden && chip.text.includes("創作") && chip.text.includes("位置・波・泡"), `${label}: edge chip names the invented position, wave, and foam ("${chip?.text || "missing"}")`);
+  check(chip && chip.w < 180 && chip.h < 30 && chip.right >= 5 && chip.right <= 24 && chip.bottom >= 5 && chip.bottom <= 24 && chip.transform === "none",
+    `${label}: chip stays small and flush to the lower-right edge (${chip ? `${chip.w.toFixed(0)}x${chip.h.toFixed(0)}, right ${chip.right.toFixed(1)}, bottom ${chip.bottom.toFixed(1)}` : "missing"})`);
+}
+
 const scenarios = {
   async samplemode() {
     const { page, errors } = await newPage();
@@ -160,7 +174,7 @@ const scenarios = {
     await page.select("#nose-axis", "-x");
     await page.click('.modes button[data-mode="show"]');
     await settle(page, 400);
-    check(!(await page.$eval(".stamp", (e) => e.hidden)), "SURF001 in show mode: stamp visible, board stays put (no events)");
+    checkSmallChip(await chipGeometry(page), "SURF001 in show mode");
     await page.screenshot({ path: join(shots, "p4-surf001-show-mode.png") });
     await page.close();
   },
@@ -187,14 +201,13 @@ const scenarios = {
     await settle(page, 400);
     const note = await page.$eval("#mode-note", (e) => e.textContent);
     check(note.includes("波・泡・軌跡は創作") && note.includes("実測していません"), `show mode says the wave, foam, and path are invented ("${note.slice(0, 24)}…")`);
-    const stamp = await page.$eval(".stamp", (e) => !e.hidden && e.textContent);
-    check(stamp && stamp.includes("波・泡") && stamp.includes("創作"), `stamp over the 3D view names the invented wave and foam: "${stamp}"`);
+    checkSmallChip(await chipGeometry(page), "show mode ride");
     const [px, sp] = await st(page, "[Math.hypot(s.analysis.path.x[window.__surf.idx(s.time)], s.analysis.path.y[window.__surf.idx(s.time)]), s.analysis.path.speed[window.__surf.idx(s.time)]]");
     check(px > 20 && sp > 3, `board has travelled ${px.toFixed(0)} m (invented) at ${sp.toFixed(1)} m/s during the ride`);
     await page.screenshot({ path: join(shots, "p4-show-mode.png") });
     await page.click('.modes button[data-mode="exact"]');
     await settle(page, 300);
-    check(await page.$eval(".stamp", (e) => e.hidden), "exact mode hides the invented-path stamp");
+    check(await page.$eval(".stage-view .stamp", (e) => e.hidden), "exact mode hides the edge provenance chip");
     await page.screenshot({ path: join(shots, "p4-exact-mode-same-time.png") });
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
     await settle(page, 400);

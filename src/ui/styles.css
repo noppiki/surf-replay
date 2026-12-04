@@ -128,3 +128,11 @@ button, select, input { font: inherit; color: inherit; }
   .attitude { gap: 12px; padding: 6px 10px; }
   .attitude b { font-size: 18px; }
 }
+
+/* breaking-curl prototype: provenance stays visible without covering the wave */
+.stamp-chip {
+  top: auto; right: 10px; bottom: 10px; transform: none;
+  border-width: 1px; border-radius: 999px; padding: 2px 7px;
+  font-size: 10px; font-weight: 600; letter-spacing: .01em; opacity: .72;
+  background: rgba(243,245,239,.62);
+}
