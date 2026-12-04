@@ -71,8 +71,10 @@ function waterHeight(x, z, time, center, forward, side, ride, wipeout) {
   const along = rx * forward.x + rz * forward.z;
   const lateral = rx * side.x + rz * side.z;
   const swell = 0.09 * Math.sin(0.5 * x - 1.15 * time) + 0.045 * Math.sin(0.85 * z + 0.32 * x - 0.7 * time);
-  const crestAmp = 0.72 * ride + 0.3 * wipeout;
-  const crest = crestAmp * Math.exp(-Math.pow((along + 1.05) / 0.95, 2)) * Math.exp(-Math.pow(lateral / 4.6, 2));
+  const crestAmp = 0.85 * ride + 0.3 * wipeout;
+  const d = along + 1.05;
+  const width = d > 0 ? 0.7 : 1.25;
+  const crest = crestAmp * Math.exp(-Math.pow(d / width, 2)) * Math.exp(-Math.pow(lateral / 4.6, 2));
   return swell + crest;
 }
 
@@ -315,10 +317,10 @@ export function createScene(container, store) {
       crestFoam.userData.update(pos, forward, side, time, Math.max(ride, wipeout * 0.9), heightAt);
       foamTrail.userData.update(session, P, time, Math.max(ride * 0.8, wipeout), heightAt);
       spray.userData.update(board.position, forward, side, time, ride, wipeout);
-      const back = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(2.35 - 0.2 * ride);
-      const cameraSide = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(3.15 - 0.2 * ride);
-      camera.position.copy(pos).add(back).add(cameraSide).add(new THREE.Vector3(0, 1.45, 0));
-      camera.lookAt(board.position.x + Math.cos(yaw) * 0.45, board.position.y + 0.08, board.position.z - Math.sin(yaw) * 0.45);
+      const ahead = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(2.1 - 0.2 * ride);
+      const cameraSide = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(2.7 - 0.2 * ride);
+      camera.position.copy(pos).add(ahead).add(cameraSide).add(new THREE.Vector3(0, 1.3, 0));
+      camera.lookAt(board.position.x - Math.cos(yaw) * 0.55, board.position.y + 0.1, board.position.z + Math.sin(yaw) * 0.55);
     } else {
       board.position.set(0, 0, 0);
       crestFoam.visible = foamTrail.visible = spray.visible = false;
