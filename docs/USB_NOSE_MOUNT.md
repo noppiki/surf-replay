@@ -71,3 +71,13 @@ USB-C コネクタは基板 +x 端にあるので、**USB-C 端子側を向く�
 ## 形式検証の適用判定
 
 対象外。イベント検出 FSM・観測アルファベット・閾値には触れていない。マウント前提の変更はキャリブレーション入力の初期値の話であり、検出ロジックの状態遷移ではない。回帰として FSM 検証は再実行し、通っている。
+
+## 公開検証
+
+- GitHub Pages build: merge commit `65bff6d7` で `built`。
+- headless Chrome で公開 URL https://noppiki.github.io/surf-replay/ を実際に開いて確認:
+  - ノーズ軸セレクトの初期値は `-x`（PASS）
+  - ヒントが USB-C 端子側の標準取付に言及（PASS）
+  - 「ダミーデータで動作確認」をクリック後も `-x` のまま（PASS）
+  - ページエラー 0 件、HTTP 4xx/5xx 0 件
+  - スクリーンショット: `docs/screens/deployed-usb-nose-default.png`
