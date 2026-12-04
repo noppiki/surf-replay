@@ -1,7 +1,7 @@
 import { indexAt } from "./session.js";
 
-export const CURL_SCALE_MIN = 0.45;
-export const CURL_SCALE_MAX = 1.10;
+export const CURL_SCALE_MIN = 0.25;
+export const CURL_SCALE_MAX = 1.25;
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const clamp01 = (x) => clamp(x, 0, 1);
@@ -16,9 +16,12 @@ export function curlScaleFromImu({ speed, tiltDeg, angularRateDegS }) {
   const speedN = norm(speed, 1.0, 6.5);
   const tiltN = norm(tiltDeg, 3.0, 35.0);
   const rateN = norm(angularRateDegS, 10.0, 90.0);
-  const intensity = clamp01(0.50 * speedN + 0.30 * tiltN + 0.20 * rateN);
+  const coupled = Math.sqrt(speedN * tiltN);
+  const maneuver = rateN * (0.55 * speedN + 0.45 * tiltN);
+  const raw = clamp01(0.72 * coupled + 0.28 * maneuver);
+  const intensity = Math.pow(raw, 1.3);
   const scale = CURL_SCALE_MIN + (CURL_SCALE_MAX - CURL_SCALE_MIN) * intensity;
-  return { scale, intensity, components: { speedN, tiltN, rateN } };
+  return { scale, intensity, components: { speedN, tiltN, rateN, coupled, maneuver } };
 }
 
 // Finite-window smoothing: a pure function of the recorded samples, with no recursive renderer state.

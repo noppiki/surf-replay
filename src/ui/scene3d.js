@@ -313,7 +313,7 @@ function curlLipMesh() {
       const localCurl = strength * curlScale * breakingMask(rel) * endFade;
       for (let i = 0; i <= NU; i++) {
         const u = i / NU;
-        const throwOut = (0.10 + 0.56 * Math.pow(u, 1.25)) * localCurl;
+        const throwOut = (0.10 + 0.72 * Math.pow(u, 1.25)) * localCurl;
         const ripple = 0.045 * localCurl * Math.sin(lateral * 1.7 + u * 4.2 + time * 1.25);
         const dd = 0.03 + throwOut + ripple;
         const along = phase + dd + 0.035 * Math.sin(lateral * 0.63 + time * 0.8);
@@ -333,42 +333,35 @@ function curlLipMesh() {
   return mesh;
 }
 
-function noisyRingGeometry() {
-  const geo = new THREE.RingGeometry(0.78, 1, 72, 1);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i);
-    const a = Math.atan2(y, x);
-    const wobble = 1 + 0.055 * Math.sin(3 * a + 0.4) + 0.035 * Math.sin(7 * a + 1.2);
-    pos.setXY(i, x * wobble, y * wobble);
-  }
-  geo.rotateX(-Math.PI / 2);
-  return geo;
-}
-
 function contactFoamMesh() {
-  const shadowGeo = new THREE.CircleGeometry(1, 40);
-  shadowGeo.rotateX(-Math.PI / 2);
-  const ringGeo = noisyRingGeometry();
-  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x07555a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const streakGeo = foamPatchGeometry(10, 53);
+  const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: foamPatchTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
   const mesh = new THREE.Group();
-  const shadow = new THREE.Mesh(shadowGeo, shadowMat);
-  const foam = new THREE.Mesh(ringGeo, foamMat);
-  shadow.scale.set(1.08, 1, 1.16);
-  foam.position.y = 0.006;
-  mesh.add(shadow, foam);
+  const streaks = [
+    [0.10, 0.27, 0.62, 0.065, -0.03],
+    [0.10, -0.27, 0.62, 0.065, 0.03],
+    [-0.34, 0.24, 0.78, 0.075, 0.05],
+    [-0.34, -0.24, 0.78, 0.075, -0.05],
+    [-0.78, 0.13, 0.72, 0.095, -0.04],
+    [-0.82, -0.11, 0.78, 0.105, 0.04],
+    [-1.10, 0.00, 0.58, 0.125, 0.00],
+  ];
+  for (const [x, z, len, wid, rot] of streaks) {
+    const streak = new THREE.Mesh(streakGeo, foamMat);
+    streak.position.set(x, 0.006, z);
+    streak.rotation.y = rot;
+    streak.scale.set(len, 1, wid);
+    mesh.add(streak);
+  }
   mesh.userData.update = (pos, yaw, heightAt, strength) => {
     mesh.visible = strength > 0.02;
-    shadowMat.opacity = 0.32 * strength;
-    foamMat.opacity = 0.48 * strength;
+    foamMat.opacity = 0.46 * strength;
     if (!mesh.visible) return;
-    const back = 0.12;
+    const back = 0.08;
     const x = pos.x - Math.cos(yaw) * back;
     const z = pos.z + Math.sin(yaw) * back;
     mesh.position.set(x, heightAt(x, z) + 0.026, z);
     mesh.rotation.set(0, yaw, 0);
-    mesh.scale.set(1.05, 1, 0.40);
   };
   return mesh;
 }
@@ -398,7 +391,7 @@ function lipSprayPoints() {
       const along = phase + 0.12 + (0.15 + 0.68 * rand(k, 72)) * curlScale;
       const x = frame.x0 + frame.fx * along + frame.sx * lateral;
       const z = frame.z0 + frame.fz * along + frame.sz * lateral;
-      const lift = (0.035 + 0.34 * rand(k, 73)) * curlScale * mask;
+      const lift = (0.035 + 0.42 * rand(k, 73)) * curlScale * mask;
       positions[3 * k] = x;
       positions[3 * k + 1] = heightAt(x, z) + lift + 0.025 * Math.sin(time * 5.0 + k);
       positions[3 * k + 2] = z;
