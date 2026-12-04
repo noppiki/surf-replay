@@ -30,3 +30,9 @@ Local verification on 2026-12-04:
 - Mobile probe at 390 px: horizontal overflow 0 px, badge visible at x 35 y 216.
 - Screenshots: `docs/screens/sample-mode.png`, `docs/screens/sample-mode-mobile.png`, and the refreshed `docs/screens/p1-empty.png`.
 
+Live verification on 2026-12-04 after pushing application commit `f40a8af8783497628cda608c92f7a95db88867a5`:
+
+- GitHub Pages build status `built`.
+- Headless Chrome opened `https://noppiki.github.io/surf-replay/`, clicked `ダミーデータで動作確認`, and observed HTTP 200, `SYNTH01.CSV` first, the `ダミーデータで確認中` badge, 2 rides, 6 turns, 7 event rows, WebGL canvas present, no page errors, and no HTTP 4xx/5xx responses.
+- Live screenshot: `docs/screens/deployed-sample-mode.png`.
+
