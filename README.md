@@ -2,6 +2,8 @@
 
 サーフボード IMU ロガー（XIAO nRF52840 Sense、100 Hz・6 軸）の CSV をブラウザだけで開き、姿勢の再生・区間検出・統計を表示するビューワーです。
 
+公開版: https://noppiki.github.io/surf-replay/
+
 ## 使い方
 
 1. `index.html` をダブルクリックして Chrome で開く（サーバ不要・オフライン可）。
