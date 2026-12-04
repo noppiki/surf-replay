@@ -1,6 +1,9 @@
 import { norm, cross, dot } from "./rot.js";
 
 export const NOSE_AXES = { "+x": [1, 0, 0], "-x": [-1, 0, 0], "+y": [0, 1, 0], "-y": [0, -1, 0], "+z": [0, 0, 1], "-z": [0, 0, -1] };
+// XIAO nRF52840 Sense v1.1 places the LSM6DS3TR-C so its -X axis points at the USB-C edge.
+export const XIAO_USB_EDGE_NOSE_AXIS = "-x";
+export const DEFAULT_NOSE_AXIS = XIAO_USB_EDGE_NOSE_AXIS;
 const WIN_S = 1.0;
 const SEARCH_FRACTION = 0.3;
 

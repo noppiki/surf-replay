@@ -5,12 +5,13 @@ import { createCharts, fmtTime } from "./charts.js";
 import { createPlanform } from "./planform.js";
 import { mountSidePane } from "./side.js";
 import { createScene } from "./scene3d.js";
+import { DEFAULT_NOSE_AXIS } from "../core/calib.js";
 
 const $ = (id) => document.getElementById(id);
 
 const store = createStore({
   sessions: [], session: null, analysis: null, events: [], turns: [],
-  time: 0, playing: false, speed: 1, mode: "exact", settings: { noseAxis: "+x" },
+  time: 0, playing: false, speed: 1, mode: "exact", settings: { noseAxis: DEFAULT_NOSE_AXIS },
 });
 
 const TRACKS = [
@@ -96,6 +97,7 @@ $("open-sample").addEventListener("click", () => openSample(null));
 $("empty-sample").addEventListener("click", () => openSample(null));
 
 // ---- settings ----
+$("nose-axis").value = store.get().settings.noseAxis;
 $("nose-axis").addEventListener("change", (e) => {
   store.set({ settings: { ...store.get().settings, noseAxis: e.target.value } });
   const { session, time } = store.get();

@@ -54,6 +54,8 @@ const scenarios = {
     const tabs0 = await page.$$eval("#sessions button", (bs) => bs.map((b) => b.textContent));
     check(tabs0.length === 2 && tabs0[0].startsWith("SYNTH01.CSV") && tabs0[1].startsWith("SURF001.CSV"), `sample mode opens the dummy session first (${tabs0.join(" | ")})`);
     check((await page.$eval("#sample-badge", (b) => !b.hidden && b.textContent)) === "ダミーデータで確認中", "dummy provenance badge is visible");
+    check((await page.$eval("#nose-axis", (s) => s.value)) === "-x", "XIAO USB-edge nose mount is the default axis");
+    check((await page.$eval(".settings .hint", (p) => p.textContent)).includes("USB-C 端子側をノーズ"), "mounting hint names the USB-C edge as the nose side");
     const stats = await page.$$eval(".stat", (els) => els.map((e) => e.textContent));
     check(stats.some((x) => x.startsWith("2ライド数")) && stats.some((x) => x.startsWith("6ターン回数")), "dummy session immediately shows 2 rides and 6 turns");
     check((await page.$$eval("#events button", (bs) => bs.length)) === SYN.length, `dummy session shows ${SYN.length} labelled intervals`);
@@ -155,7 +157,7 @@ const scenarios = {
     await settle(page);
     const msg = await page.$eval("#events", (e) => e.textContent.trim());
     check(msg.includes("重力方向とほぼ平行"), `nose axis +Z (parallel to gravity) explains itself in the events pane ("${msg.slice(0, 28)}…")`);
-    await page.select("#nose-axis", "+x");
+    await page.select("#nose-axis", "-x");
     await page.click('.modes button[data-mode="show"]');
     await settle(page, 400);
     check(!(await page.$eval(".stamp", (e) => e.hidden)), "SURF001 in show mode: stamp visible, board stays put (no events)");
@@ -165,7 +167,7 @@ const scenarios = {
   async phase4() {
     const { writeFileSync, mkdtempSync } = await import("node:fs");
     const tmp = mkdtempSync(join((await import("node:os")).tmpdir(), "surf-e2e-"));
-    writeFileSync(join(tmp, "memo.txt"), "場所: テスト用メモ\n波: 腰\n装着: デッキ後方、NOSE → +X\n");
+    writeFileSync(join(tmp, "memo.txt"), "場所: テスト用メモ\n波: 腰\n装着: デッキ後方、XIAO USB-C 端子側をノーズへ\n");
     writeFileSync(join(tmp, "BATTLOG.TXT"), "0 4.12V\n60 4.05V\n120 3.98V\n");
     const { page, errors } = await newPage();
     const input = await page.$("#file");
