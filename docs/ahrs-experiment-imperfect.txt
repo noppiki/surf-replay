@@ -1,0 +1,26 @@
+tilt error RMSE [deg] = hypot(pitch err, roll err); 3 seeds; gyro with 2% scale error and 1.5 dps bias drift
+median gate  beta   ride  non-wipeout  >2s after wipeout
+true   0.15  0.033   3.25      2.13       1.18
+false  0.15  0.033   3.25      2.13       1.20
+true   0.3   0.033   4.47      2.57       0.96
+false  0.3   0.033   4.47      2.57       0.98
+true   null  0.033   4.53      2.58       0.83
+false  null  0.033   4.53      2.59       0.84
+true   0.15  0.1     5.44      3.05       0.24
+false  0.15  0.1     5.44      3.05       0.24
+false  0.15  0.3     7.37      4.09       0.34
+true   0.15  0.3     7.37      4.09       0.34
+true   0.3   0.1     9.27      4.75       0.24
+false  0.3   0.1     9.27      4.75       0.24
+true   null  0.1     9.27      4.75       0.24
+false  null  0.1     9.27      4.75       0.24
+true   0.3   0.3     9.68      5.11       0.34
+false  0.3   0.3     9.68      5.11       0.34
+true   null  0.3     9.68      5.25       0.34
+false  null  0.3     9.68      5.25       0.34
+true   0.3   0.01    7.17      7.36      17.05
+false  0.3   0.01    7.16      7.36      17.08
+true   null  0.01    7.37      7.42      17.05
+false  null  0.01    7.36      7.42      17.08
+true   0.15  0.01    8.43      8.78      20.81
+false  0.15  0.01    8.42      8.78      20.83

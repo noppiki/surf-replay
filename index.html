@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surf Replay</title>
+<link rel="stylesheet" href="src/ui/styles.css">
+</head>
+<body>
+<header class="bar">
+  <h1>Surf Replay</h1>
+  <div class="sessions" id="sessions" role="tablist" aria-label="セッション"></div>
+  <div class="bar-actions">
+    <label class="btn" for="file">CSV を開く</label>
+    <input id="file" type="file" multiple accept=".csv,.CSV,.txt,.TXT" hidden>
+    <button class="btn quiet" id="open-sample" type="button">サンプルを開く</button>
+  </div>
+</header>
+
+<main class="grid" id="drop">
+  <section class="pane stage" aria-label="3D 再生">
+    <div class="stage-head">
+      <div class="modes" role="radiogroup" aria-label="表示モード">
+        <button type="button" role="radio" aria-checked="true" data-mode="exact">正確モード</button>
+        <button type="button" role="radio" aria-checked="false" data-mode="show">演出モード</button>
+      </div>
+      <p class="mode-note" id="mode-note">姿勢のみ実測ベース。ボードはその場で傾き・回転します。ヨーは相対値です。</p>
+    </div>
+    <div class="stage-view" id="stage"></div>
+    <div class="attitude" id="attitude"></div>
+  </section>
+
+  <aside class="pane side" aria-label="イベントと統計">
+    <div class="stats" id="stats"></div>
+    <h2>検出した区間</h2>
+    <ol class="events" id="events"></ol>
+    <details class="settings">
+      <summary>取付とフィルタの設定</summary>
+      <label>ノーズ方向のセンサー軸
+        <select id="nose-axis">
+          <option value="+x">+X</option><option value="-x">−X</option>
+          <option value="+y">+Y</option><option value="-y">−Y</option>
+          <option value="+z">+Z</option><option value="-z">−Z</option>
+        </select>
+      </label>
+      <p class="hint">基板の「NOSE →」が指すセンサー軸を選びます。上方向は記録冒頭の静止区間の重力から自動で決めます。</p>
+      <div id="calib-info" class="hint"></div>
+    </details>
+    <details class="memo" id="memo-box" hidden>
+      <summary>メモ</summary>
+      <pre id="memo"></pre>
+    </details>
+  </aside>
+
+  <section class="pane timeline" aria-label="タイムライン">
+    <div class="transport">
+      <button class="btn play" id="play" type="button" aria-label="再生">再生</button>
+      <select id="speed" aria-label="再生速度">
+        <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+      </select>
+      <output id="clock">0.0s</output>
+    </div>
+    <canvas id="planform" class="planform" tabindex="0" aria-label="シークバー（左右キーで移動）"></canvas>
+  </section>
+
+  <section class="pane charts" aria-label="グラフ">
+    <canvas id="charts"></canvas>
+  </section>
+
+  <div class="empty" id="empty">
+    <p class="empty-lead">サーフボードのログ（SURF001.CSV など）をここにドロップ</p>
+    <p>memo.txt と BATTLOG.TXT も一緒にドロップすると添付されます。ファイルはこのブラウザの中だけで読み、どこにも送りません。</p>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>
+</main>
+<script src="dist/samples.js"></script>
+<script src="dist/app.js"></script>
+</body>
+</html>

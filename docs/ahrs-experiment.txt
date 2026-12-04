@@ -1,0 +1,26 @@
+tilt error RMSE [deg] = hypot(pitch err, roll err); 3 seeds; gyro ideal
+median gate  beta   ride  non-wipeout  >2s after wipeout
+true   0.15  0.01    1.31      1.18       0.17
+false  0.15  0.01    1.32      1.19       0.17
+true   null  0.01    1.56      1.24       0.17
+false  null  0.01    1.57      1.24       0.17
+true   0.3   0.01    1.68      1.29       0.17
+false  0.3   0.01    1.69      1.29       0.17
+true   0.15  0.033   1.71      1.90       0.18
+false  0.15  0.033   1.71      1.90       0.18
+true   null  0.033   4.07      2.61       0.18
+false  null  0.033   4.07      2.61       0.18
+true   0.3   0.033   4.03      2.61       0.18
+false  0.3   0.033   4.03      2.61       0.18
+false  0.15  0.1     4.90      2.87       0.22
+true   0.15  0.1     4.90      2.87       0.22
+false  0.15  0.3     7.26      4.02       0.34
+true   0.15  0.3     7.26      4.02       0.34
+false  0.3   0.1     9.04      4.67       0.22
+true   0.3   0.1     9.04      4.67       0.22
+false  null  0.1     9.04      4.67       0.22
+true   null  0.1     9.04      4.68       0.22
+true   0.3   0.3     9.69      5.10       0.34
+false  0.3   0.3     9.69      5.10       0.34
+false  null  0.3     9.69      5.23       0.34
+true   null  0.3     9.69      5.23       0.34

@@ -1,0 +1,192 @@
+// End-to-end check on the real artifact: index.html opened from file:// in headless Chrome.
+// Loads CSVs through the real file input, drives the UI, asserts state, writes screenshots.
+import puppeteer from "puppeteer-core";
+import { mkdirSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const shots = join(root, "docs/screens");
+mkdirSync(shots, { recursive: true });
+const URL_INDEX = pathToFileURL(join(root, "index.html")).href;
+const SAMPLE = join(root, "../test-session/SURF001.CSV");
+const only = process.argv[2]; // optional scenario filter
+
+const browser = await puppeteer.launch({
+  executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  headless: process.env.HEADFUL ? false : "new",
+  args: process.env.HEADFUL ? [] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+let failures = 0;
+const check = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`); if (!cond) failures++; };
+
+async function newPage(w = 1440, h = 900) {
+  const page = await browser.newPage();
+  await page.setViewport({ width: w, height: h, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.goto(URL_INDEX, { waitUntil: "load" });
+  return { page, errors };
+}
+const st = (page, expr) => page.evaluate(`(() => { const s = window.__surf.store.get(); return ${expr}; })()`);
+const settle = (page, ms = 300) => new Promise((r) => setTimeout(r, ms));
+
+const SYN = JSON.parse((await import("node:fs")).readFileSync(join(root, "samples/SYNTH01.labels.json"), "utf8"));
+async function openUrl(qs, w, h) {
+  const page = await browser.newPage();
+  await page.setViewport({ width: w || 1440, height: h || 900, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${URL_INDEX}?${qs}`, { waitUntil: "load" });
+  await page.waitForFunction(() => window.__surf.store.get().analysis != null);
+  await settle(page, 400);
+  return { page, errors };
+}
+
+const scenarios = {
+  async phase1() {
+    const { page, errors } = await newPage();
+    await page.screenshot({ path: join(shots, "p1-empty.png") });
+    const input = await page.$("#file");
+    await input.uploadFile(SAMPLE);
+    await page.waitForFunction(() => window.__surf.store.get().session != null);
+    check(await st(page, "s.session.n") === 3837, "file input loads SURF001.CSV with 3837 samples");
+    check(Math.abs(await st(page, "s.session.duration") - 38.36) < 0.05, "duration 38.36 s from time_us");
+    // play 1.5 s at 2x -> about 3 s of session time
+    await page.select("#speed", "2");
+    await page.click("#play");
+    const play0 = await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve({ t: window.__surf.store.get().time, now: performance.now() }))));
+    await settle(page, 1500);
+    const play1 = await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve({ t: window.__surf.store.get().time, now: performance.now() }))));
+    await page.click("#play");
+    const rate = (play1.t - play0.t) / ((play1.now - play0.now) / 1000);
+    check(rate > 1.6 && rate < 2.4, `play at 2x advances session time at measured rate ${rate.toFixed(2)}x`);
+    // seek with the planform: click at 50% of its width
+    const pf = await page.$eval("#planform", (c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+    await page.mouse.click(pf.x + 18 + (pf.w - 36) * 0.5, pf.y + pf.h / 2);
+    const tSeek = await st(page, "s.time");
+    check(Math.abs(tSeek - 19.18) < 0.3, `planform click at 50% seeks to mid-session (${tSeek.toFixed(2)} s)`);
+    // seek with the charts: click at 25% of the plot width
+    const ch = await page.$eval("#charts", (c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+    await page.mouse.click(ch.x + 92 + (ch.w - 106) * 0.25, ch.y + 40);
+    const tChart = await st(page, "s.time");
+    check(Math.abs(tChart - 9.59) < 0.3, `chart click at 25% seeks (${tChart.toFixed(2)} s) and the shared clock follows`);
+    const clock = await page.$eval("#clock", (e) => e.textContent);
+    check(clock.startsWith(tChart.toFixed(1)), `clock text matches store time (${clock})`);
+    await settle(page);
+    await page.screenshot({ path: join(shots, "p1-loaded.png") });
+    // drag & drop path: dispatch a real DataTransfer drop with the same file content
+    const csv = await (await import("node:fs/promises")).readFile(SAMPLE, "utf8");
+    await page.evaluate((text) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "SURF001-dropped.CSV", { type: "text/csv" }));
+      document.getElementById("drop").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, csv);
+    await page.waitForFunction(() => window.__surf.store.get().sessions.length === 2);
+    check(await st(page, "s.session.name") === "SURF001-dropped.CSV", "drop event loads a second session and selects it");
+    check(errors.length === 0, `no page errors (${errors.join(" | ") || "none"})`);
+    await page.close();
+  },
+  async phase2() {
+    // real bench test: attitude near zero after auto-levelling
+    let { page, errors } = await openUrl("sample=SURF001.CSV&t=20");
+    const a = await st(page, "[s.analysis.attitude.pitch[2000], s.analysis.attitude.roll[2000], s.analysis.calib.tiltDeg]");
+    check(Math.abs(a[0]) < 3 && Math.abs(a[1]) < 3, `SURF001 pitch/roll near 0 after levelling (${a[0].toFixed(1)}, ${a[1].toFixed(1)}), sensor tilt ${a[2].toFixed(1)} deg`);
+    const px = await page.evaluate(() => { const c = document.querySelector("#stage canvas"); const g = c.getContext("webgl2") || c.getContext("webgl"); const p = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); return [...p]; });
+    check(px[3] > 0 && !(px[0] === 0xee && px[1] === 0xf2), `WebGL draws the board at canvas centre (rgba ${px})`);
+    await page.screenshot({ path: join(shots, "p2-surf001.png") });
+    check(errors.length === 0, `no page errors (${errors.join(" | ") || "none"})`);
+    await page.close();
+    // synthetic: at the first ride's right-rail peak the board must lean right (roll > 0)
+    const ride = SYN.find((l) => l.kind === "ride");
+    const tPeak = ride.t0 + (ride.t1 - ride.t0) / 8; // first half-cycle peak of 4 turns
+    ({ page, errors } = await openUrl(`sample=SYNTH01.CSV&t=${tPeak}`));
+    const r = await st(page, "s.analysis.attitude.roll[window.__surf.idx(s.time)]");
+    check(r > 20, `synthetic right-rail turn shows roll +${r.toFixed(0)} deg (truth +34)`);
+    await page.screenshot({ path: join(shots, "p2-synth-roll-right.png") });
+    await page.close();
+  },
+  async phase3() {
+    let { page, errors } = await openUrl("sample=SYNTH01.CSV&t=0");
+    const kinds = await page.$$eval("#events button", (bs) => bs.map((b) => b.textContent.replace(/\s+/g, " ").trim()));
+    check(kinds.length === SYN.length, `event list shows ${kinds.length} items (truth ${SYN.length})`);
+    const rideIdx = kinds.findIndex((k) => k.startsWith("ライド"));
+    await page.click(`#events li:nth-child(${rideIdx + 1}) button`);
+    await settle(page);
+    const [t, ev0] = await st(page, "[s.time, s.events.find((e) => e.kind === 'ride').t0]");
+    check(Math.abs(t - ev0) < 1e-6, `clicking the first ride jumps to ${t.toFixed(2)} s`);
+    const cur = await page.$eval(`#events li:nth-child(${rideIdx + 1}) button`, (b) => b.getAttribute("aria-current"));
+    check(cur === "true", "jumped item is marked current");
+    const stats = await page.$$eval(".stat", (els) => els.map((e) => e.textContent));
+    check(stats.some((x) => x.startsWith("2ライド数")) && stats.some((x) => x.startsWith("6ターン回数")), `stats show 2 rides and 6 turns (${stats.slice(0, 3).join(" / ")})`);
+    await page.click("#play"); await settle(page, 1200); await page.click("#play");
+    await page.screenshot({ path: join(shots, "p3-synth-events.png") });
+    check(errors.length === 0, `no page errors (${errors.join(" | ") || "none"})`);
+    await page.close();
+    ({ page, errors } = await openUrl("sample=SURF001.CSV&t=10"));
+    const empty = await page.$eval("#events", (e) => e.textContent.trim());
+    check(empty.includes("見つかりませんでした"), `SURF001 shows an explicit empty state ("${empty.slice(0, 30)}…")`);
+    await page.screenshot({ path: join(shots, "p3-surf001-empty.png") });
+    await page.select("#nose-axis", "+z");
+    await settle(page);
+    const msg = await page.$eval("#events", (e) => e.textContent.trim());
+    check(msg.includes("重力方向とほぼ平行"), `nose axis +Z (parallel to gravity) explains itself in the events pane ("${msg.slice(0, 28)}…")`);
+    await page.select("#nose-axis", "+x");
+    await page.click('.modes button[data-mode="show"]');
+    await settle(page, 400);
+    check(!(await page.$eval(".stamp", (e) => e.hidden)), "SURF001 in show mode: stamp visible, board stays put (no events)");
+    await page.screenshot({ path: join(shots, "p4-surf001-show-mode.png") });
+    await page.close();
+  },
+  async phase4() {
+    const { writeFileSync, mkdtempSync } = await import("node:fs");
+    const tmp = mkdtempSync(join((await import("node:os")).tmpdir(), "surf-e2e-"));
+    writeFileSync(join(tmp, "memo.txt"), "場所: テスト用メモ\n波: 腰\n装着: デッキ後方、NOSE → +X\n");
+    writeFileSync(join(tmp, "BATTLOG.TXT"), "0 4.12V\n60 4.05V\n120 3.98V\n");
+    const { page, errors } = await newPage();
+    const input = await page.$("#file");
+    await input.uploadFile(SAMPLE, join(root, "samples/SYNTH01.CSV"), join(tmp, "memo.txt"), join(tmp, "BATTLOG.TXT"));
+    await page.waitForFunction(() => window.__surf.store.get().sessions.length === 2);
+    check(true, "one drop with 2 CSVs + memo + battlog makes 2 sessions");
+    const tabs = await page.$$eval("#sessions button", (bs) => bs.map((b) => b.textContent));
+    check(tabs.length === 2, `session tabs: ${tabs.join(" | ")}`);
+    await page.click("#sessions button:nth-child(2)");
+    await page.waitForFunction(() => window.__surf.store.get().session.name === "SYNTH01.CSV");
+    const memo = await page.$eval("#memo", (e) => e.textContent);
+    check(memo.includes("テスト用メモ") && memo.includes("4.12 V → 3.98 V"), "memo text and battery summary are shown for the session");
+    // show mode at the middle of the first ride
+    const ride = SYN.find((l) => l.kind === "ride");
+    await page.evaluate((t) => window.__surf.store.set({ time: t }), (ride.t0 + ride.t1) / 2);
+    await page.click('.modes button[data-mode="show"]');
+    await settle(page, 400);
+    const note = await page.$eval("#mode-note", (e) => e.textContent);
+    check(note.includes("創作") && note.includes("実測していません"), `show mode says the path is invented ("${note.slice(0, 24)}…")`);
+    const stamp = await page.$eval(".stamp", (e) => !e.hidden && e.textContent);
+    check(stamp && stamp.includes("創作"), `stamp over the 3D view: "${stamp}"`);
+    const [px, sp] = await st(page, "[Math.hypot(s.analysis.path.x[window.__surf.idx(s.time)], s.analysis.path.y[window.__surf.idx(s.time)]), s.analysis.path.speed[window.__surf.idx(s.time)]]");
+    check(px > 20 && sp > 3, `board has travelled ${px.toFixed(0)} m (invented) at ${sp.toFixed(1)} m/s during the ride`);
+    await page.screenshot({ path: join(shots, "p4-show-mode.png") });
+    await page.click('.modes button[data-mode="exact"]');
+    await settle(page, 300);
+    check(await page.$eval(".stamp", (e) => e.hidden), "exact mode hides the invented-path stamp");
+    await page.screenshot({ path: join(shots, "p4-exact-mode-same-time.png") });
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
+    await settle(page, 400);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    check(overflow === 0, `390 px wide: no horizontal scroll (${overflow}px)`);
+    await page.screenshot({ path: join(shots, "p4-mobile.png"), fullPage: true });
+    check(errors.length === 0, `no page errors (${errors.join(" | ") || "none"})`);
+    await page.close();
+    (await import("node:fs")).rmSync(tmp, { recursive: true, force: true });
+  },
+};
+
+for (const [name, fn] of Object.entries(scenarios)) {
+  if (only && name !== only) continue;
+  console.log(`== ${name}`);
+  await fn();
+}
+await browser.close();
+console.log(failures ? `${failures} FAILED` : "ALL PASS");
+process.exit(failures ? 1 : 0);
