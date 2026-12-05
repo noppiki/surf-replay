@@ -5,8 +5,10 @@ const LONG = 2.0, SHORT = 0.5;       // s, window lengths
 export const TH = Object.freeze({
   chaosG: 1.8, chaosDps: 250,        // wipeout: high G and high rotation together
   spikeG: 1.5, spikePitch: 10,       // takeoff: accel spike with a pitch swing
+  surgeDps: 120, surgePitch: 18,     // pop-up takeoff: rotation surge with a large pitch swing, accel may stay low
   periodR: 0.45, periodStd: 0.035,   // paddle: 1-2 Hz autocorrelation peak on |a|
-  smoothDps: 10, smoothHf: 0.4,      // ride: steady rotation, little high-frequency content
+  smoothDps: 5, smoothHf: 0.6,       // ride: steady rotation, little high-frequency content
+  stillG: 1.5, stillA: 1.15,         // stillness: board floating quietly before a takeoff
 });
 
 function resample(t, v, n) {
@@ -59,8 +61,12 @@ export function windowFeatures(session, board, att) {
 
 export function classify(f) {
   if (f.aMax > TH.chaosG && f.gMax > TH.chaosDps) return "CHAOS";
-  if (f.aMax > TH.spikeG && f.pitchRange > TH.spikePitch) return "SPIKE";
+  // Two spike flavours: an accel spike with a pitch swing, or a rotation surge (pop-up)
+  // whose accel stays low but whose pitch swing is larger.
+  if ((f.aMax > TH.spikeG && f.pitchRange > TH.spikePitch) ||
+      (f.gMax > TH.surgeDps && f.pitchRange > TH.surgePitch)) return "SPIKE";
   if (f.r > TH.periodR && f.aStd > TH.periodStd) return "PERIODIC";
   if (f.gMean > TH.smoothDps && f.hfRatio < TH.smoothHf) return "SMOOTH";
+  if (f.gMean < TH.stillG && f.aMax < TH.stillA) return "STILL";
   return "CALM";
 }

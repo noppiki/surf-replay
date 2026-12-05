@@ -8,7 +8,7 @@ import { breakingMask, peelHeightScale, windowedCurlScale, CURL_SCALE_MIN } from
 // World frame (x nose-forward at yaw 0, y left, z up) -> three.js (y up): (x, y, z) -> (x, z, -y)
 export const toThreeQuat = (q, k) => new THREE.Quaternion(q[k + 1], q[k + 3], -q[k + 2], q[k]);
 
-const LEN = 1.9, WID = 0.52, THICK = 0.065;
+const LEN = 1.9, WID = 0.52, THICK = 0.09;
 const rand = (k, salt) => {
   const x = Math.sin(k * 12.9898 + salt * 78.233) * 43758.5453;
   return x - Math.floor(x);
@@ -40,7 +40,7 @@ function boardMesh() {
     if (m !== cur) { if (cur >= 0) geo.addGroup(start * 3, (t - start) * 3, cur); cur = m; start = t; }
   }
   g.add(mesh);
-  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 35), new THREE.LineBasicMaterial({ color: 0x22302e })));
+  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 15), new THREE.LineBasicMaterial({ color: 0x22302e })));
   // stringer
   const str = new THREE.Mesh(new THREE.BoxGeometry(LEN * 0.97, 0.004, 0.008), new THREE.MeshStandardMaterial({ color: 0x22302e }));
   str.position.y = THICK / 2 + 0.019; g.add(str);
@@ -764,6 +764,29 @@ export function createScene(container, store) {
       defaultPosition.set(-2.75, 0.95, 0.55);
       defaultTarget.set(0.2, -0.05, 0);
       boardFocus.copy(board.position);
+    }
+    // Small panes (narrow or short) squeeze the field of view, so the tuned camera distance
+    // leaves the board tiny and edge-on poses collapse to a sliver. Keep the fitted distance,
+    // but aim from a higher tail-side quarter view where the deck stays readable; a full-size
+    // desktop pane keeps the tuned camera unchanged. Recomputed every frame, so "視点を戻す"
+    // always lands on the board-visible initial view for the current size.
+    const fit = Math.min(1, Math.max(0.62, (w / h) / 1.5)) * Math.min(1, Math.max(0.72, h / 310));
+    if (fit < 1) {
+      delta.copy(defaultPosition).sub(defaultTarget);
+      let distance = delta.length() * fit;
+      // Never pull in so far that the board leaves the frame: during a wipeout the board can
+      // stand on end, so the fitted distance must cover the board's bounding sphere plus the
+      // aim offset inside the vertical field of view.
+      const boardRadius = Math.sqrt((LEN / 2) ** 2 + (WID / 2) ** 2 + (THICK / 2) ** 2);
+      const halfFov = THREE.MathUtils.degToRad(camera.fov) / 2;
+      distance = Math.max(distance, (boardRadius + defaultTarget.distanceTo(boardFocus)) / Math.tan(halfFov));
+      const az = 225 * Math.PI / 180, el = 40 * Math.PI / 180;
+      const flat = distance * Math.cos(el);
+      defaultPosition.set(
+        defaultTarget.x + flat * Math.cos(az),
+        defaultTarget.y + distance * Math.sin(el),
+        defaultTarget.z + flat * Math.sin(az),
+      );
     }
     updateCameraRig(defaultPosition, defaultTarget, boardFocus, surfaceHeightAt);
     renderer.render(scene, camera);

@@ -122,15 +122,22 @@ button, select, input { font: inherit; color: inherit; }
 .toast[hidden] { display: none; }
 
 @media (max-width: 900px) {
-  .grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: 320px auto 300px auto;
+  .grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(360px, 44vh) auto 300px auto;
     grid-template-areas: "stage" "timeline" "charts" "side"; }
   .bar { flex-wrap: wrap; }
   html, body { height: auto; }
   .grid { flex: none; }
   .timeline { flex-wrap: wrap; }
   .planform { flex: 1 0 100%; }
-  .stage-head { flex-wrap: wrap; }
-  .attitude { gap: 12px; padding: 6px 10px; }
+  /* Compact the stage header so the 3D view keeps most of the stage height */
+  .stage-head { flex-wrap: wrap; padding: 6px 10px; gap: 6px 10px; }
+  .modes button { padding: 3px 9px; }
+  .camera-ui { font-size: 11px; gap: 5px; }
+  #camera-reset { padding: 2px 8px; }
+  .mode-note { font-size: 11px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sample-badge { padding: 1px 7px; font-size: 11px; }
+  /* Dock the attitude card under the 3D view instead of overlaying it, so it never hides the board */
+  .attitude { position: static; margin: 0 10px 10px; gap: 12px; padding: 6px 10px; }
   .attitude b { font-size: 18px; }
 }
 

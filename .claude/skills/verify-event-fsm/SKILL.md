@@ -7,12 +7,12 @@ description: Model-check the Surf Replay event detector state machine (src/core/
 
 ## What is promised
 
-The detector turns per-window observations (CALM, PERIODIC, SPIKE, SMOOTH, CHAOS) into paddle / takeoff / ride / wipeout segments. A bug here shows the surfer rides that never happened, or merges a wipeout into a ride.
+The detector turns per-window observations (CALM, STILL, PERIODIC, SPIKE, SMOOTH, CHAOS) into paddle / takeoff / ride / wipeout segments. A bug here shows the surfer rides that never happened, or merges a wipeout into a ride.
 
 | Invariant | Plain rule | Harm if broken |
 |---|---|---|
 | RideOnlyAfterTakeoff | A ride starts only right after a takeoff | Rides counted from paddling or wobble |
-| TakeoffOnlyFromPaddle | A takeoff starts only from paddling | Takeoffs counted while sitting |
+| TakeoffNeedsPaddleOrQuietIdle | A takeoff starts from paddling, or from IDLE only after P.STILL_QUIET windows of STILL (a pop-up from a floating board) | Takeoffs counted on a stray spike over moving water |
 | WipeoutEndsInIdle | After a wipeout the detector rests before anything else | Wipeout tails counted as paddling or riding |
 | EntryMatchesEvidence | Each segment starts only on its own evidence: paddle on PERIODIC, takeoff on SPIKE, ride on SMOOTH, wipeout on CHAOS. One exception: an abandoned takeoff may fall back to paddle | A wipeout or a bump counted as a ride |
 | SegmentsOrdered | The backdated start of a new segment never reaches into the start of the previous one | Overlapping or empty segments in the list and charts |
@@ -35,8 +35,8 @@ Both take a few seconds (Node 24). `npm run verify:fsm` runs both.
 
 The check imports the real `step()` and `segmentWindows()` and explores them. There is no hand-written model to drift. TLA+ was not used because the code is a pure function over a finite state, so exhaustive exploration of the code itself answers the same question with no translation step.
 
-- `step()`: breadth-first search over every reachable state. Counters saturate at P.DWELL_CAP, so the 455 states cover every input sequence of any length.
-- `segmentWindows()`: every observation sequence up to length 8 (488,280 sequences), plus 20,000 random runs of length 240 built from repeated observations. This part is bounded and is not a proof for longer sequences.
+- `step()`: breadth-first search over every reachable state. Counters saturate at P.DWELL_CAP and P.STILL_CAP, so the 3,241 states cover every input sequence of any length.
+- `segmentWindows()`: every observation sequence up to length 8 (2,015,538 sequences over 6 observations), plus 20,000 random runs of length 240 built from repeated observations. This part is bounded and is not a proof for longer sequences.
 - Not covered: the classifier thresholds in src/core/features.js, turn counting in src/core/events.js, and whether the observations are right for real surf data. Those are scored against synthetic ground truth by `node scripts/score-detector.mjs` and test/events.test.mjs.
 
 ## Reading a result
@@ -52,5 +52,5 @@ History: the first version of this check missed a scratch break where CHAOS duri
 ## Coverage record
 
 - Files: src/core/fsm.js (step, initialState, TABLE, P, segmentWindows)
-- Last confirmed: 2026-12-04, sha256 of src/core/fsm.js starts with `ced929f19ec75a14`.
+- Last confirmed: 2026-12-05, sha256 of src/core/fsm.js starts with `103977da258f9504`.
 - Check: `shasum -a 256 src/core/fsm.js`. If it differs from the recorded hash, rerun both commands above. Update the hash here only after both pass and the table above still describes the code.
