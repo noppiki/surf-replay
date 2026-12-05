@@ -10,7 +10,7 @@ const target = resolve(process.argv[2] || new URL("../src/core/fsm.js", import.m
 const { step, initialState, OBS, P, segmentWindows } = await import(pathToFileURL(target).href);
 const DEPTH = 8, RANDOM_RUNS = 20000, RANDOM_LEN = 240;
 
-const key = (s) => `${s.mode}|${s.dwell}|${s.pend}|${s.pendTo}`;
+const key = (s) => `${s.mode}|${s.dwell}|${s.pend}|${s.pendTo}|${s.still}`;
 const violations = [];
 const report = (name, msg, trace) => { if (!violations.some((v) => v.name === name)) violations.push({ name, msg, trace }); };
 
@@ -29,7 +29,9 @@ while (queue.length) {
     const where = () => `${traceTo(ks)}${ks === key(initialState()) ? "" : ", "}${obs}→${t.mode}`;
     if (change) {
       if (change.to === "RIDE" && change.from !== "TAKEOFF") report("RideOnlyAfterTakeoff", `RIDE entered from ${change.from}`, where());
-      if (change.to === "TAKEOFF" && change.from !== "PADDLE") report("TakeoffOnlyFromPaddle", `TAKEOFF entered from ${change.from}`, where());
+      // A takeoff may follow paddling, or a spike after enough stillness; never from anything else.
+      if (change.to === "TAKEOFF" && change.from !== "PADDLE" && !(change.from === "IDLE" && s.still >= P.STILL_QUIET))
+        report("TakeoffNeedsPaddleOrQuietIdle", `TAKEOFF entered from ${change.from} with still=${s.still}`, where());
       if (change.from === "WIPEOUT" && change.to !== "IDLE") report("WipeoutEndsInIdle", `WIPEOUT left to ${change.to}`, where());
       if (!(change.backdate >= 0 && change.backdate < s.dwell)) report("SegmentsOrdered", `backdate ${change.backdate} with dwell ${s.dwell} would empty or overlap the previous segment`, where());
       const EVIDENCE = { PADDLE: "PERIODIC", TAKEOFF: "SPIKE", RIDE: "SMOOTH", WIPEOUT: "CHAOS" };
@@ -38,7 +40,8 @@ while (queue.length) {
       if (change.from === change.to) report("ChangeIsChange", `self change ${change.from}`, where());
     } else if (t.mode !== s.mode) report("ChangeReported", `mode changed ${s.mode}→${t.mode} without a change record`, where());
     if (t.mode === "TAKEOFF" && t.dwell > P.TAKEOFF_MAX) report("TakeoffBounded", `TAKEOFF dwell ${t.dwell} > ${P.TAKEOFF_MAX}`, where());
-    if (t.pend < 0 || t.pend > P.DWELL_CAP || t.dwell < 1 || t.dwell > P.DWELL_CAP) report("CountersBounded", `pend ${t.pend} dwell ${t.dwell}`, where());
+    if (t.pend < 0 || t.pend > P.DWELL_CAP || t.dwell < 1 || t.dwell > P.DWELL_CAP || t.still < 0 || t.still > P.STILL_CAP)
+      report("CountersBounded", `pend ${t.pend} dwell ${t.dwell} still ${t.still}`, where());
     if (!seen.has(kt)) { seen.set(kt, { s: t, prev: ks, obs }); queue.push(t); }
   }
 }

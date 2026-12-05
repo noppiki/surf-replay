@@ -8,11 +8,11 @@ const root = new URL("..", import.meta.url).pathname;
 const src = readFileSync(join(root, "src/core/fsm.js"), "utf8");
 const MUTANTS = [
   ["paddle can jump straight into a ride", 'SMOOTH: run("IDLE", P.PADDLE_EXIT_QUIET) }', 'SMOOTH: run("RIDE", 2) }', "RideOnlyAfterTakeoff"],
-  ["takeoff from idle on any spike", 'SPIKE: "reset", SMOOTH: "reset" },', 'SPIKE: ["TAKEOFF", 1, 0], SMOOTH: "reset" },', "TakeoffOnlyFromPaddle"],
+  ["takeoff from idle on any spike", "if (s.still >= P.STILL_QUIET) {", "if (s.still >= 0) {", "TakeoffNeedsPaddleOrQuietIdle"],
   ["wipeout recovers directly into paddling", 'PERIODIC: run("IDLE", P.WIPE_EXIT),', 'PERIODIC: run("PADDLE", P.WIPE_EXIT),', "WipeoutEndsInIdle"],
   ["backdate off by one", "const run = (to, needed) => [to, needed, needed - 1];", "const run = (to, needed) => [to, needed, needed];", "SegmentsOrdered"],
   ["takeoff timeout removed", 'if (s.mode === "TAKEOFF" && s.dwell + 1 >= P.TAKEOFF_MAX', 'if (false && s.mode === "TAKEOFF"', "TakeoffBounded"],
-  ["wipeout never ends", "WIPEOUT: { CHAOS: \"reset\", CALM: run(\"IDLE\", P.WIPE_EXIT), PERIODIC: run(\"IDLE\", P.WIPE_EXIT),\n             SPIKE: run(\"IDLE\", P.WIPE_EXIT), SMOOTH: run(\"IDLE\", P.WIPE_EXIT) },", "WIPEOUT: { CHAOS: \"reset\", CALM: \"reset\", PERIODIC: \"reset\", SPIKE: \"reset\", SMOOTH: \"reset\" },", "NoTrap"],
+  ["wipeout never ends", "WIPEOUT: { CHAOS: \"reset\", CALM: run(\"IDLE\", P.WIPE_EXIT), STILL: run(\"IDLE\", P.WIPE_EXIT),\n             PERIODIC: run(\"IDLE\", P.WIPE_EXIT), SPIKE: run(\"IDLE\", P.WIPE_EXIT), SMOOTH: run(\"IDLE\", P.WIPE_EXIT) },", "WIPEOUT: { CHAOS: \"reset\", CALM: \"reset\", STILL: \"reset\", PERIODIC: \"reset\", SPIKE: \"reset\", SMOOTH: \"reset\" },", "NoTrap"],
   ["driver keeps the old segment open", "if (open) { segs.push({ kind: open.kind, w0: open.w0, w1: at }); open = null; }", "if (open && change.to === \"IDLE\") { segs.push({ kind: open.kind, w0: open.w0, w1: at }); open = null; }", "DriverSegments"],
   ["chaos during a takeoff becomes a ride", 'TAKEOFF: { SMOOTH: run("RIDE", P.RIDE_ENTER), CHAOS: run("WIPEOUT", P.WIPE_ENTER),', 'TAKEOFF: { SMOOTH: run("RIDE", P.RIDE_ENTER), CHAOS: run("RIDE", P.WIPE_ENTER),', "EntryMatchesEvidence"],
 ];
