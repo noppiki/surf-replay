@@ -773,7 +773,13 @@ export function createScene(container, store) {
     const fit = Math.min(1, Math.max(0.62, (w / h) / 1.5)) * Math.min(1, Math.max(0.72, h / 310));
     if (fit < 1) {
       delta.copy(defaultPosition).sub(defaultTarget);
-      const distance = delta.length() * fit;
+      let distance = delta.length() * fit;
+      // Never pull in so far that the board leaves the frame: during a wipeout the board can
+      // stand on end, so the fitted distance must cover the board's bounding sphere plus the
+      // aim offset inside the vertical field of view.
+      const boardRadius = Math.sqrt((LEN / 2) ** 2 + (WID / 2) ** 2 + (THICK / 2) ** 2);
+      const halfFov = THREE.MathUtils.degToRad(camera.fov) / 2;
+      distance = Math.max(distance, (boardRadius + defaultTarget.distanceTo(boardFocus)) / Math.tan(halfFov));
       const az = 225 * Math.PI / 180, el = 40 * Math.PI / 180;
       const flat = distance * Math.cos(el);
       defaultPosition.set(
