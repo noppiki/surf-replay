@@ -13,15 +13,23 @@ await build({
   outfile: join(root, "dist/app.js"), logLevel: "warning",
 });
 
-// Embedded samples: generated dummy sessions first, then the real bench test.
+// Embedded samples: synthetic demos first, then real sessions, then the bench test.
+// SURF001.CSV lives in samples/ so the build is reproducible without ../test-session.
+const KIND_NOTE = {
+  demo: "ダミーデータ（合成・正解ラベル付き）",
+  real: "実測データ（サーフィン中の記録）",
+  bench: "机上テスト（実測）",
+};
+const kindOf = (f) => (/^SYNTH/i.test(f) ? "demo" : /^SURF001/i.test(f) ? "bench" : "real");
+const rank = { demo: 0, real: 1, bench: 2 };
 const samples = [];
 const sdir = join(root, "samples");
 for (const f of readdirSync(sdir).filter((f) => /\.csv$/i.test(f)).sort()) {
   const memo = join(sdir, f.replace(/\.csv$/i, ".memo.txt"));
-  samples.push({ name: f, kind: "demo", note: "ダミーデータ（合成・正解ラベル付き）", text: readFileSync(join(sdir, f), "utf8"),
+  const kind = kindOf(f);
+  samples.push({ name: f, kind, note: KIND_NOTE[kind], text: readFileSync(join(sdir, f), "utf8"),
     memo: existsSync(memo) ? readFileSync(memo, "utf8") : null });
 }
-const real = join(root, "../test-session/SURF001.CSV");
-if (existsSync(real)) samples.push({ name: "SURF001.CSV", kind: "bench", note: "机上テスト（実測）", text: readFileSync(real, "utf8") });
+samples.sort((a, b) => rank[a.kind] - rank[b.kind] || a.name.localeCompare(b.name));
 writeFileSync(join(root, "dist/samples.js"), `window.SURF_SAMPLES=${JSON.stringify(samples)};`);
 console.log(`built dist/app.js, dist/samples.js (${samples.length} samples)`);
