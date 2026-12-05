@@ -94,7 +94,7 @@ function openSample(name) {
   selectSession(opened[0]);
 }
 $("open-sample").addEventListener("click", () => openSample(null));
-$("empty-sample").addEventListener("click", () => openSample(null));
+$("empty-sample").addEventListener("click", () => openSample("SYNTH01.CSV"));
 $("empty-sample-real").addEventListener("click", () => openSample("SURF018.CSV"));
 
 // ---- settings ----

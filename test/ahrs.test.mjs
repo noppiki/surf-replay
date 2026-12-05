@@ -1,10 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { parseImuCsv } from "../src/core/session.js";
 import { calibrate, toBoardFrame } from "../src/core/calib.js";
 import { runAhrs } from "../src/core/ahrs.js";
 import { synthSession } from "../src/core/synth.js";
+
+const surf001Url = ["../../test-session/SURF001.CSV", "../samples/SURF001.CSV"]
+  .map((u) => new URL(u, import.meta.url)).find((u) => existsSync(fileURLToPath(u)));
 
 const rms = (a, b, mask) => { let s = 0, c = 0; for (let i = 0; i < a.length; i++) if (!mask || mask(i)) { s += (a[i] - b[i]) ** 2; c++; } return Math.sqrt(s / c); };
 
@@ -29,7 +33,7 @@ test("sign convention: right rail down is positive roll, nose up is positive pit
 });
 
 test("SURF001 bench test: auto-levelling and bias removal keep attitude near zero", () => {
-  const s = parseImuCsv(readFileSync(new URL("../../test-session/SURF001.CSV", import.meta.url), "utf8"), "SURF001.CSV");
+  const s = parseImuCsv(readFileSync(surf001Url, "utf8"), "SURF001.CSV");
   const cal = calibrate(s, "+x");
   assert.ok(cal.ok && cal.window.still);
   const last = s.n - 1;
