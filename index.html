@@ -25,6 +25,10 @@
         <button type="button" role="radio" aria-checked="true" data-mode="exact">正確モード</button>
         <button type="button" role="radio" aria-checked="false" data-mode="show">演出モード</button>
       </div>
+      <div class="camera-ui" aria-label="視点">
+        <span id="camera-state">視点: 既定</span>
+        <button type="button" id="camera-reset" disabled>視点を戻す</button>
+      </div>
       <p class="mode-note" id="mode-note">姿勢のみ実測ベース。ボードはその場で傾き・回転します。ヨーは相対値です。</p>
       <span class="sample-badge" id="sample-badge" hidden></span>
     </div>
