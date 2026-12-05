@@ -109,8 +109,8 @@ chaosG: 1.8, chaosDps: 250,
 ### 5.3 検証
 
 - `node scripts/score-detector.mjs`: seed 7/11/23/42 すべてで paddle 2/2・takeoff 2/2・ride 2/2・wipeout 1/1、IoU≥0.5、ターン数一致を維持。
-- `npm test`: 合成セッション・FSM モデル検査などは通過。`SURF001.CSV` を読む 3 テストは本マシンに `../test-session/SURF001.CSV` が存在しないため ENOENT で失敗（変更前からの環境起因。詳細は PR 本文）。
-- `node scripts/verify-fsm.mjs` / `fsm-mutants.mjs`: FSM は未変更のため影響なし（`npm test` 内で通過）。
+- `npm test`: **29 件すべて PASS**。合成セッション・FSM モデル検査・SURF001 ベンチテストを含む。SURF001 は `samples/SURF001.CSV` に同梱し、テストは `../test-session` を優先して `samples/` にフォールバックするため、どちらの環境でも同じデータで実行できる。
+- `node scripts/verify-fsm.mjs` / `fsm-mutants.mjs`: FSM は未変更のため影響なし（`npm run verify:fsm` で実コードの不変条件はすべて成立）。
 
 ## 6. 検出結果と手同定の対応表
 
