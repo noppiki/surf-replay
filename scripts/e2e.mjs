@@ -92,11 +92,20 @@ const scenarios = {
   async samplemode() {
     const { page, errors } = await newPage();
     check((await page.$eval("#empty-sample", (b) => b.textContent)) === "ダミーデータで動作確認", "empty state offers a dummy-data operation check");
-    await page.click("#empty-sample");
+    check((await page.$eval("#empty-sample-real", (b) => b.textContent)) === "実測データ（SURF018）で確認", "empty state offers a one-click real-data check");
+    await page.click("#empty-sample-real");
     await page.waitForFunction(() => window.__surf.store.get().session != null);
     await settle(page, 400);
+    check((await st(page, "s.session.name")) === "SURF018.CSV", "one click on the real-data button opens SURF018.CSV");
+    check((await page.$eval("#sample-badge", (b) => !b.hidden && b.textContent)) === "実測データ（サーフィン中の記録）", "SURF018 keeps a distinct real-session badge");
+    await page.click("#open-sample");
+    await page.waitForFunction(() => window.__surf.store.get().sessions.length >= 2);
+    await settle(page, 400);
     const tabs0 = await page.$$eval("#sessions button", (bs) => bs.map((b) => b.textContent));
-    check(tabs0.length === 2 && tabs0[0].startsWith("SYNTH01.CSV") && tabs0[1].startsWith("SURF001.CSV"), `sample mode opens the dummy session first (${tabs0.join(" | ")})`);
+    check(tabs0.length >= 2 && tabs0[0].startsWith("SURF018.CSV") && tabs0[1].startsWith("SYNTH01.CSV"), `sample mode opens all samples, real session first (${tabs0.join(" | ")})`);
+    await page.click("#sessions button:nth-child(2)");
+    await page.waitForFunction(() => window.__surf.store.get().session.name === "SYNTH01.CSV");
+    await settle(page, 300);
     check((await page.$eval("#sample-badge", (b) => !b.hidden && b.textContent)) === "ダミーデータで確認中", "dummy provenance badge is visible");
     check((await page.$eval("#nose-axis", (s) => s.value)) === "-x", "XIAO USB-edge nose mount is the default axis");
     check((await page.$eval(".settings .hint", (p) => p.textContent)).includes("USB-C 端子側をノーズ"), "mounting hint names the USB-C edge as the nose side");
@@ -107,12 +116,31 @@ const scenarios = {
     await page.click("#open-sample");
     await settle(page, 300);
     const tabs1 = await page.$$eval("#sessions button", (bs) => bs.map((b) => b.textContent));
-    check(tabs1.length === 2 && tabs1[0].startsWith("SYNTH01.CSV"), "clicking sample mode again reuses the sample sessions instead of duplicating them");
-    await page.click("#sessions button:nth-child(2)");
+    check(tabs1.length === tabs0.length, "clicking sample mode again reuses the sample sessions instead of duplicating them");
+    await page.click("#sessions button:nth-child(3)");
     await settle(page, 300);
     check((await page.$eval("#sample-badge", (b) => !b.hidden && b.textContent)) === "机上テスト（実測）", "bench sample keeps a distinct real-measurement badge");
     check(errors.length === 0, `no page errors (${errors.join(" | ") || "none"})`);
     await page.close();
+  },
+  async surf018() {
+    // real surf session: attitude must stay finite across the whole 195.9 s recording
+    for (const mode of ["exact", "show"]) {
+      const { page, errors } = await openUrl(`sample=SURF018.CSV&t=120&mode=${mode}`);
+      const res = await page.evaluate(() => {
+        const s = window.__surf.store.get();
+        const att = s.analysis.attitude;
+        let nan = 0;
+        for (let i = 0; i < att.pitch.length; i++) {
+          if (!Number.isFinite(att.pitch[i]) || !Number.isFinite(att.roll[i]) || !Number.isFinite(att.yaw[i])) nan++;
+        }
+        return { nan, n: att.pitch.length, name: s.session.name };
+      });
+      check(res.name === "SURF018.CSV" && res.nan === 0, `${mode}: SURF018 attitude is finite over ${res.n} samples (${res.nan} NaN)`);
+      check(errors.length === 0, `${mode}: no page errors (${errors.join(" | ") || "none"})`);
+      await page.screenshot({ path: join(shots, `surf018-${mode}-ride-wide.png`) });
+      await page.close();
+    }
   },
   async phase1() {
     const { page, errors } = await newPage();

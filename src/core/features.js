@@ -3,7 +3,7 @@ export const HOP = 0.25;            // s between windows
 const FS = 50;                       // Hz, uniform resample
 const LONG = 2.0, SHORT = 0.5;       // s, window lengths
 export const TH = Object.freeze({
-  chaosG: 2.0, chaosDps: 300,        // wipeout: high G and high rotation together
+  chaosG: 1.8, chaosDps: 250,        // wipeout: high G and high rotation together
   spikeG: 1.5, spikePitch: 10,       // takeoff: accel spike with a pitch swing
   periodR: 0.45, periodStd: 0.035,   // paddle: 1-2 Hz autocorrelation peak on |a|
   smoothDps: 10, smoothHf: 0.4,      // ride: steady rotation, little high-frequency content

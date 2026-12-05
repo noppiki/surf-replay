@@ -18,7 +18,10 @@ const samples = [];
 const sdir = join(root, "samples");
 for (const f of readdirSync(sdir).filter((f) => /\.csv$/i.test(f)).sort()) {
   const memo = join(sdir, f.replace(/\.csv$/i, ".memo.txt"));
-  samples.push({ name: f, kind: "demo", note: "ダミーデータ（合成・正解ラベル付き）", text: readFileSync(join(sdir, f), "utf8"),
+  const synth = /^SYNTH/i.test(f);
+  samples.push({ name: f, kind: synth ? "demo" : "real",
+    note: synth ? "ダミーデータ（合成・正解ラベル付き）" : "実測データ（サーフィン中の記録）",
+    text: readFileSync(join(sdir, f), "utf8"),
     memo: existsSync(memo) ? readFileSync(memo, "utf8") : null });
 }
 const real = join(root, "../test-session/SURF001.CSV");

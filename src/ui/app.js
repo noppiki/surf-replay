@@ -30,7 +30,7 @@ mountSidePane(store, { stats: $("stats"), events: $("events"), memoBox: $("memo-
 const scene3d = createScene($("stage"), store);
 
 // ---- sessions ----
-const SAMPLE_BADGE = { demo: "ダミーデータで確認中", bench: "机上テスト（実測）" };
+const SAMPLE_BADGE = { demo: "ダミーデータで確認中", bench: "机上テスト（実測）", real: "実測データ（サーフィン中の記録）" };
 function selectSession(session) {
   const analysis = analyzeSession(session, store.get().settings);
   store.set({ session, analysis, events: analysis.events, turns: analysis.turns, time: 0, playing: false });
@@ -95,6 +95,7 @@ function openSample(name) {
 }
 $("open-sample").addEventListener("click", () => openSample(null));
 $("empty-sample").addEventListener("click", () => openSample(null));
+$("empty-sample-real").addEventListener("click", () => openSample("SURF018.CSV"));
 
 // ---- settings ----
 $("nose-axis").value = store.get().settings.noseAxis;
