@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CAMERA_EVENTS, CAMERA_STATES, cameraTransitions, cameraWriter, freeOffsetFromSpec, parseCameraUrl, transitionCameraState } from "../src/ui/camera.js";
+import { CAMERA_EVENTS, CAMERA_STATES, cameraTransitions, cameraWriter, clearOrbitControlMotion, freeOffsetFromSpec, orbitControlMotion, parseCameraUrl, transitionCameraState } from "../src/ui/camera.js";
 
 test("camera state table is total and exhaustive across every state x event", () => {
   for (const state of CAMERA_STATES) {
@@ -47,4 +47,12 @@ test("free-view spherical offset is y-up and preserves distance", () => {
   assert.ok(Math.abs(o.x - 3) < 1e-12 && Math.abs(o.y) < 1e-12 && Math.abs(o.z) < 1e-12);
   const q = freeOffsetFromSpec({ azDeg: 120, elDeg: 25, distance: 5 });
   assert.ok(Math.abs(Math.hypot(q.x, q.y, q.z) - 5) < 1e-12);
+});
+
+test("clearing orbit control motion removes rotate, pan, and zoom inertia", () => {
+  const controls = { _sphericalDelta: { theta: 0.2, phi: -0.1 }, _panOffset: { x: 0.3, y: 0, z: 0.4, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, _scale: 1.2 };
+  assert.ok(orbitControlMotion(controls) > 0);
+  clearOrbitControlMotion(controls);
+  assert.equal(orbitControlMotion(controls), 0);
+  assert.equal(controls._scale, 1);
 });

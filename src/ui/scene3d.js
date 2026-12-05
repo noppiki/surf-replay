@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { cameraWriter, freeOffsetFromSpec, parseCameraUrl, transitionCameraState } from "./camera.js";
+import { cameraWriter, clearOrbitControlMotion, freeOffsetFromSpec, orbitControlMotion, parseCameraUrl, transitionCameraState } from "./camera.js";
 import { halfWidth } from "./planform.js";
 import { indexAt } from "../core/session.js";
 import { breakingMask, peelHeightScale, windowedCurlScale, CURL_SCALE_MIN } from "../core/curl.js";
@@ -461,6 +461,8 @@ export function createScene(container, store) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x537a77, 1.45));
   const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(2, 4, 3); scene.add(sun);
 
+  renderer.domElement.addEventListener("pointerdown", handleGatedOrbitInput, { capture: true });
+  renderer.domElement.addEventListener("wheel", handleGatedOrbitInput, { capture: true, passive: true });
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
@@ -472,6 +474,7 @@ export function createScene(container, store) {
   controls.maxDistance = 12;
   controls.minPolarAngle = 0.04;
   controls.maxPolarAngle = Math.PI / 2 - 0.03;
+  controls.enabled = false;
 
   const board = boardMesh(); scene.add(board);
   const lab = tank(); scene.add(lab);
@@ -489,6 +492,7 @@ export function createScene(container, store) {
   const stateEl = document.getElementById("camera-state");
   const resetButton = document.getElementById("camera-reset");
   let cameraState = "default";
+  let frameWriter = cameraWriter(cameraState);
   let returning = null;
   let lastBoardFocus = null;
   let lastContext = null;
@@ -520,10 +524,37 @@ export function createScene(container, store) {
     camera.position.copy(controls.target).add(offset);
   }
 
+  function syncOrbitInputOwnership() {
+    controls.enabled = cameraWriter(cameraState) === "orbit-controls";
+  }
+
+  function endOrbitGesture() {
+    const element = renderer.domElement;
+    for (const pointerId of [...(controls._pointers || [])]) {
+      try {
+        if (element.hasPointerCapture?.(pointerId)) element.releasePointerCapture(pointerId);
+      } catch {}
+    }
+    controls.disconnect();
+    controls.connect(element);
+    clearOrbitControlMotion(controls);
+    controls.enabled = false;
+  }
+
+  function handleGatedOrbitInput() {
+    if (cameraState !== "free") sendCameraEvent("ORBIT");
+    else syncOrbitInputOwnership();
+  }
+
   function sendCameraEvent(event) {
     const prev = cameraState;
     const next = transitionCameraState(cameraState, event);
-    if (next === prev) { syncCameraUi(); return; }
+    if (event === "RESET" || event === "CONTEXT") endOrbitGesture();
+    if (next === prev) {
+      syncOrbitInputOwnership();
+      syncCameraUi();
+      return;
+    }
     cameraState = next;
     if (next === "free") {
       returning = null;
@@ -542,6 +573,7 @@ export function createScene(container, store) {
       returning = null;
       lastBoardFocus = null;
     }
+    syncOrbitInputOwnership();
     syncCameraUi();
     requestRender();
   }
@@ -567,29 +599,35 @@ export function createScene(container, store) {
         camera.lookAt(controls.target);
       }
     };
-    if (cameraState === "default") {
-      camera.position.copy(defaultPosition);
-      camera.lookAt(defaultTarget);
-      controls.target.copy(boardFocus);
-      currentWaterY = surfaceHeightAt(camera.position.x, camera.position.z);
-      return;
-    }
-    if (cameraState === "free") {
-      if (!lastBoardFocus) {
+    const writer = cameraWriter(cameraState);
+    frameWriter = writer;
+    switch (writer) {
+      case "default-camera":
+        camera.position.copy(defaultPosition);
+        camera.lookAt(defaultTarget);
         controls.target.copy(boardFocus);
-        clampFreeDistance();
-        lastBoardFocus = boardFocus.clone();
-      } else {
-        delta.copy(boardFocus).sub(lastBoardFocus);
-        if (delta.lengthSq() > 0) {
-          controls.target.add(delta);
-          camera.position.add(delta);
-          lastBoardFocus.copy(boardFocus);
+        currentWaterY = surfaceHeightAt(camera.position.x, camera.position.z);
+        return;
+      case "orbit-controls":
+        if (!lastBoardFocus) {
+          controls.target.copy(boardFocus);
+          clampFreeDistance();
+          lastBoardFocus = boardFocus.clone();
+        } else {
+          delta.copy(boardFocus).sub(lastBoardFocus);
+          if (delta.lengthSq() > 0) {
+            controls.target.add(delta);
+            camera.position.add(delta);
+            lastBoardFocus.copy(boardFocus);
+          }
         }
-      }
-      controls.update();
-      enforceAboveWater();
-      return;
+        controls.update();
+        enforceAboveWater();
+        return;
+      case "return-tween":
+        break;
+      default:
+        throw new Error(`unknown camera writer: ${writer}`);
     }
     if (!returning) {
       returning = { started: performance.now(), fromPosition: camera.position.clone(), fromTarget: controls.target.clone() };
@@ -628,7 +666,7 @@ export function createScene(container, store) {
     snapshot() {
       return {
         state: cameraState,
-        writer: cameraWriter(cameraState),
+        writer: frameWriter,
         position: camera.position.toArray(),
         target: controls.target.toArray(),
         board: currentBoardFocus.toArray(),
@@ -636,6 +674,11 @@ export function createScene(container, store) {
         defaultPosition: currentDefaultPosition.toArray(),
         defaultTarget: currentDefaultTarget.toArray(),
         waterY: currentWaterY,
+        controls: {
+          enabled: controls.enabled,
+          state: controls.state,
+          motion: orbitControlMotion(controls),
+        },
       };
     },
   };

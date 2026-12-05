@@ -34,6 +34,25 @@ const settle = (page, ms = 300) => new Promise((r) => setTimeout(r, ms));
 const camSnap = (page) => page.evaluate(() => window.__surfCamera.snapshot());
 const vecDiff = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const vecSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+async function installMoveWriteProbe(page) {
+  await page.evaluate(() => {
+    window.__moveWrites = [];
+    window.__probeBefore = null;
+    document.addEventListener("pointermove", () => {
+      if (window.__surfCamera) window.__probeBefore = window.__surfCamera.snapshot().position;
+    }, true);
+  });
+}
+async function armMoveWriteProbe(page) {
+  await page.evaluate(() => {
+    window.__moveWrites = [];
+    document.addEventListener("pointermove", () => {
+      if (!window.__probeBefore) return;
+      const after = window.__surfCamera.snapshot().position, before = window.__probeBefore;
+      window.__moveWrites.push(Math.hypot(after[0] - before[0], after[1] - before[1], after[2] - before[2]));
+    }, false);
+  });
+}
 async function dragCamera(page, dx = 120, dy = 42, button = "left") {
   const box = await page.$eval("#stage canvas", (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
   const x = box.x + box.width * 0.52, y = box.y + box.height * 0.52;
@@ -274,6 +293,20 @@ const scenarios = {
     snap = await camSnap(page);
     check(snap.state === "default" && vecDiff(snap.position, snap.defaultPosition) < 0.01, `R key returns to the default camera (${snap.state}, delta ${vecDiff(snap.position, snap.defaultPosition).toFixed(4)})`);
 
+    await dragCamera(page, 70, -24);
+    await settle(page, 300);
+    await page.keyboard.press("KeyR");
+    await settle(page, 100);
+    snap = await camSnap(page);
+    check(snap.state === "returning" && snap.controls?.enabled === false, `reset starts a controlled return (${snap.state}, input ${snap.controls?.enabled})`);
+    await dragCamera(page, 64, 22);
+    await settle(page, 300);
+    snap = await camSnap(page);
+    check(snap.state === "free" && snap.writer === "orbit-controls" && snap.controls?.enabled === true,
+      `a fresh drag during return cancels back into free view (${snap.state}/${snap.writer}, input ${snap.controls?.enabled})`);
+    await page.click("#camera-reset");
+    await settle(page, 700);
+
     await dragCamera(page, 80, -30);
     await settle(page, 400);
     await page.click('.modes button[data-mode="exact"]');
@@ -311,6 +344,39 @@ const scenarios = {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     check(overflow === 0, `free camera controls at 390 px wide: no horizontal scroll (${overflow}px)`);
     await page.close();
+
+    ({ page, errors } = await openUrl("sample=SYNTH01.CSV&t=35&mode=exact"));
+    {
+      const box = await page.$eval("#stage canvas", (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
+      const x = box.x + box.width * 0.52, y = box.y + box.height * 0.52;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let k = 1; k <= 8; k++) await page.mouse.move(x + k * 18, y + k * 5);
+      await page.mouse.up();
+      await settle(page, 80);
+      await page.keyboard.press("KeyR");
+      await settle(page, 750);
+      snap = await camSnap(page);
+      check(snap.state === "default" && vecDiff(snap.position, snap.defaultPosition) < 0.01, "flick reset reaches the default camera before reuse");
+      check(snap.controls && snap.controls.enabled === false && snap.controls.motion === 0,
+        `reset clears stored orbit inertia before the next drag (${snap.controls ? `enabled ${snap.controls.enabled}, motion ${snap.controls.motion}` : "controls snapshot missing"})`);
+      await installMoveWriteProbe(page);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await settle(page, 30);
+      await armMoveWriteProbe(page);
+      await page.mouse.move(x + 1, y + 1);
+      await settle(page, 100);
+      snap = await camSnap(page);
+      const firstMoveWrites = await page.evaluate(() => window.__moveWrites.slice());
+      const firstMoveDisplacement = firstMoveWrites[0] ?? Infinity;
+      check(firstMoveDisplacement < 0.06,
+        `a one-pixel first move after reset has no inherited-inertia jump (${firstMoveDisplacement.toFixed(4)} m, bound 0.06 m)`);
+      check(snap.controls && snap.controls.enabled === true,
+        `a fresh drag re-enables orbit input (${snap.controls ? `enabled ${snap.controls.enabled}` : "controls snapshot missing"})`);
+      await page.mouse.up();
+      await page.close();
+    }
 
     ({ page, errors } = await openUrl("sample=SYNTH01.CSV&t=35&mode=show&cam=free&az=120&el=25&dist=5"));
     snap = await camSnap(page);
@@ -360,6 +426,32 @@ const scenarios = {
     await settle(tpage, 900);
     tsnap = await camSnap(tpage);
     check(Math.abs(tsnap.distance - pinchD0) > 0.25, `pinch zoom changes camera distance (${pinchD0.toFixed(2)} -> ${tsnap.distance.toFixed(2)} m)`);
+
+    await installMoveWriteProbe(tpage);
+    const held = await tpage.touchscreen.touchStart(tx - 35, ty);
+    await held.move(tx + 20, ty + 15);
+    await armMoveWriteProbe(tpage);
+    await settle(tpage, 150);
+    await tpage.keyboard.press("KeyR");
+    await settle(tpage, 80);
+    for (let k = 1; k <= 5; k++) {
+      await held.move(tx + 20 + k * 12, ty + 15 + k * 3);
+      await settle(tpage, 10);
+    }
+    const heldWrites = await tpage.evaluate(() => window.__moveWrites.slice());
+    const maxHeldWrite = Math.max(0, ...heldWrites);
+    check(maxHeldWrite < 1e-7,
+      `held touch input after reset cannot write the camera during return (max event write ${maxHeldWrite.toFixed(6)} m)`);
+    tsnap = await camSnap(tpage);
+    check(tsnap.state === "returning" && tsnap.writer === "return-tween",
+      `the return tween is the only camera writer while the interrupted drag continues (${tsnap.state}/${tsnap.writer})`);
+    check(tsnap.controls && tsnap.controls.enabled === false,
+      `reset disables orbit input while returning (${tsnap.controls ? `enabled ${tsnap.controls.enabled}` : "controls snapshot missing"})`);
+    await held.end();
+    await settle(tpage, 550);
+    tsnap = await camSnap(tpage);
+    check(tsnap.state === "default" && vecDiff(tsnap.position, tsnap.defaultPosition) < 0.01,
+      `after the held drag ends the interrupted return completes (${tsnap.state}, delta ${vecDiff(tsnap.position, tsnap.defaultPosition).toFixed(4)})`);
     check(touchCtx.errors.length === 0, `no page errors in touch scenario (${touchCtx.errors.join(" | ") || "none"})`);
     await tpage.close();
   },

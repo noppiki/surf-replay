@@ -26,6 +26,23 @@ export function cameraWriter(state) {
   throw new Error(`unknown camera state: ${state}`);
 }
 
+export function orbitControlMotion(controls) {
+  const spin = controls?._sphericalDelta ? Math.hypot(controls._sphericalDelta.theta || 0, controls._sphericalDelta.phi || 0) : 0;
+  const panVector = controls?._panOffset;
+  const pan = panVector ? Math.hypot(panVector.x || 0, panVector.y || 0, panVector.z || 0) : 0;
+  const zoom = Math.abs((controls?._scale ?? 1) - 1);
+  return spin + pan + zoom;
+}
+
+export function clearOrbitControlMotion(controls) {
+  if (controls?._sphericalDelta) {
+    controls._sphericalDelta.theta = 0;
+    controls._sphericalDelta.phi = 0;
+  }
+  controls?._panOffset?.set?.(0, 0, 0);
+  if (controls && "_scale" in controls) controls._scale = 1;
+}
+
 const finiteOr = (value, fallback) => Number.isFinite(value) ? value : fallback;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 

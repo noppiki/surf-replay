@@ -96,16 +96,65 @@ reframe で使った語は、camera rig、camera owner/writer、orbit controls�
 | 戻りが完了しない | `ReturnCompletes` |
 | 遅い DONE が free を奪う | `LateDoneIgnored` |
 
+## レビュー修正: writer 実行と入力所有権
+
+pre-merge review で指摘された 2 件だけを `883d0f7` の上に修正した。レビュー修正の変換後指示は次の通り。
+
+`feat/free-camera` の `883d0f7` の上に、push・PR・merge をせず 1 件のローカルコミットだけを作る。対象は review で確認された 2 件に限定する。第一に、camera writer ownership を遷移表の注釈ではなく render loop の実行 invariant にせよ。`updateCameraRig()` は `cameraState` へ直接分岐せず、毎フレーム `cameraWriter(cameraState)` を単一の dispatch key として camera transform を書く writer を選べ。これにより `cameraWriter()` の mutant は表の単体テストだけでなく runtime/e2e の観測可能な camera behavior を変え、検出されなければならない。第二に、RESET/CONTEXT を入力所有権遷移として扱え。進行中の pointer gesture を終了し、pointer capture・document-level input listener・active pointer state を破棄し、OrbitControls の damping / pan / zoom accumulator をクリアし、writer が `orbit-controls` に戻るまで入力を無効化せよ。default / returning からの新規ドラッグでは入力開始を OrbitControls 本体より先に検出して free へ遷移させ、「returning 中のドラッグは復帰を中断する」既存仕様を壊すな。証拠として、`883d0f7` で失敗する回帰テストを先に記録せよ: (a) ドラッグ保持中に RESET しても input writer が復帰 tween と競合しないこと、(b) inertia flick → RESET → default → 新規ドラッグで残余速度による跳ねがないこと、(c) camera-writer mutant が runtime/e2e で検出されること。最後に `npm test`、`npm run verify:fsm`、`npm run build`、`npm run e2e` を再実行し、レポートを更新せよ。
+
+### render loop を writer 駆動にする
+
+旧実装では `cameraWriter(cameraState)` は debug snapshot 用で、render loop は `cameraState` に直接分岐していた。そのため `free` の writer を変える mutant は単体表では検出できても、実際の描画分岐を変えなかった。修正後は `updateCameraRig()` が毎フレーム `cameraWriter(cameraState)` を計算し、その writer だけを `default-camera / orbit-controls / return-tween` の 1 switch で実行する。未知 writer は例外にする。`window.__surfCamera.snapshot().writer` も静的な表の再評価ではなく、そのフレームに実行された writer (`frameWriter`) を返す。
+
+`npm run verify:camera-runtime` は `free` の writer を `default-camera` に変える一時 mutant を `src/ui/camera.js` に適用し、build 後に `freecamera` e2e を実行する。実験結果は `CAUGHT  free-writer mutant changes real camera behavior` で、期待通り `drag enters the free orbit state (free/default-camera)` と `drag changes the camera transform (moved 0.000 m)` が失敗した。mutant 適用後の source と build は restore される。
+
+### RESET / CONTEXT で OrbitControls の入力と慣性を切る
+
+旧実装では `controls.enabled` が常に true だった。これには 2 つの問題があった。
+
+1. ドラッグを保持したまま R やモード切替が起きると、document に残った pointermove listener が復帰 tween / default camera と同じ時間帯に camera を書き続ける。
+2. damping の残余速度は OrbitControls 内部の additive accumulator (`_sphericalDelta`, `_panOffset`, `_scale`) に残り、次に free へ入ったときの最初の移動で跳ねる。
+
+修正後は次の通り。
+
+- `controls.enabled` は初期状態から false で、`cameraWriter(cameraState) === "orbit-controls"` のときだけ true にする。
+- canvas capture 段の `pointerdown` / `wheel` gate が、default / returning からの新規入力を OrbitControls 本体より先に `ORBIT` イベントへ変換する。これにより「returning 中の新しいドラッグは復帰を中断して free に戻る」仕様は維持する。
+- `RESET` / `CONTEXT` では、保持中 pointer の capture を release し、OrbitControls を `disconnect()` → `connect(canvas)` して document-level listener と active pointer state を破棄する。
+- 同じタイミングで `_sphericalDelta.theta/phi`、`_panOffset`、`_scale` をクリアする。OrbitControls の public `reset()` はカメラ位置まで保存状態へ戻すため使えない。この狭い操作だけを `clearOrbitControlMotion()` に閉じ込めた。
+- snapshot は検証用に `controls.enabled`、OrbitControls の内部 state、残余 motion 量を返す。
+
+### 旧実装で失敗する回帰証拠
+
+`883d0f7` の実装に新しい e2e だけを当てたときの失敗は次の通りだった。
+
+| 回帰シナリオ | 旧実装の結果 |
+|---|---|
+| ドラッグ保持中に R を押し、そのまま動かす | 最終版 e2e を `883d0f7` に当てると `held touch input after reset cannot write the camera during return` が FAIL。pointermove 1 event 当たり最大 `0.824568 m` の camera write が残った |
+| inertia を残して R → default 到達 → 新規ドラッグ | 最終版 e2e を `883d0f7` に当てると `a one-pixel first move after reset has no inherited-inertia jump` が FAIL。1 px 初回 move event で `0.0969 m` 動いた（bound `0.06 m`） |
+| writer mutant | `883d0f7` に今回の runtime mutant harness を当てると `MISSED`。snapshot 表は `free/default-camera` に変わったが、実カメラは `drag changes the camera transform (moved 4.417 m)` と通り、runtime behavior は変わらなかった |
+
+bound `0.06 m` は、修正後の 1 px 初回移動が最終 SwiftShader e2e で `0.0038 m`、実 GPU 再実行で `0.0222 m`、旧実装の inherited-inertia jump が同じ event-write 計測で `0.0969 m` だったことから置いた。通常の 1 px 入力と負荷・GPU 経路による揺らぎは通し、残余速度による跳ねだけを検出する大きさである。
+
+修正後の対応する結果は次の通り。
+
+- 保持ドラッグ中の pointermove write: `0.000000 m`
+- 復帰中の state/writer: `returning/return-tween`
+- 復帰中の `controls.enabled`: `false`
+- RESET 後の残余 motion: `0`
+- 1 px 初回移動: `0.0038 m`（bound `0.06 m`。実 GPU 再実行では `0.0222 m`）
+- 新規ドラッグ後の `controls.enabled`: `true`
+
 ## 検証結果
 
 | 検証 | 結果 |
 |---|---|
-| `npm test` | PASS。28/28。カメラ状態表、writer 排他、URL clamp、既存 AHRS / events / frames を含む |
+| `npm test` | PASS。29/29。カメラ状態表、writer 排他、慣性クリア、URL clamp、既存 AHRS / events / frames を含む |
 | `npm run verify:fsm` | PASS。イベント FSM: 455 到達状態、depth 8 で 488280 sequences、random 20000×240、8 変種すべて検出。カメラ FSM: 3×5=15 pairs、5 変種すべて検出 |
 | `npm run build` | PASS。`dist/app.js`, `dist/samples.js` 生成 |
-| `npm run e2e` | PASS。`ALL PASS`。既存シナリオと `freecamera` シナリオを含む |
+| `npm run e2e` | PASS。`ALL PASS`。既存シナリオと `freecamera` シナリオを含む。最終実行は通常の SwiftShader headless 経路。`HEADFUL=1` / 実 GPU 経路でも `ALL PASS` |
+| `npm run verify:camera-runtime` | PASS。free-writer mutant が runtime e2e で検出され、source / build restore 後に wrapper exit 0 |
 
-追加した e2e では、PC 操作（左ドラッグ、ホイール、右ドラッグ）、ボタン、R キー、モード切替、再生中 target follow、390 px 横スクロール無し、URL 再現、タッチ 1 本指、2 本指パン、ピンチを確認した。タッチは実機ではなく Chromium の touch emulation である。
+追加した e2e では、PC 操作（左ドラッグ、ホイール、右ドラッグ）、ボタン、R キー、モード切替、再生中 target follow、390 px 横スクロール無し、URL 再現、タッチ 1 本指、2 本指パン、ピンチに加えて、ドラッグ保持中 RESET、復帰中の新規ドラッグ、慣性残存の有無、writer mutant の runtime 検出を確認した。タッチは実機ではなく Chromium の touch emulation である。
 
 ## fps 実測
 
@@ -144,7 +193,7 @@ e2e 追加画像: `docs/screens/free-camera-show-drag.png`、`docs/screens/free-
 | 3 | PASS | 見出しに「視点: 演出 / 既定 / 自由 / 戻り中」と「視点を戻す」ボタン。e2e でボタンと R キーの復帰を確認。復帰は 0.4 秒 smoothstep |
 | 4 | PASS | board delta translation。e2e で再生前後の target-board offset 差 0.0000 m、distance 4.079→4.079 を確認 |
 | 5 | PASS | 距離 0.8〜12 m、polar clamp、damping。加えて local water surface +0.035 m で clamp。e2e clearance PASS、撮影時 clearance 0.61〜2.67 m |
-| 6 | PASS | writer は `default-camera / orbit-controls / return-tween` に排他。形式検証で writer mutation `FreeWriterOrbit` を検出 |
+| 6 | PASS | render loop が `cameraWriter()` の単一 switch で書く。形式検証に加え、runtime mutant とドラッグ保持 RESET / 慣性クリア e2e で排他性を確認 |
 | 7 | PASS | canvas `touch-action: none`、e2e 390 px overflow 0 px。ページ外スクロールを奪わない |
 | 8 | PASS | 画像確認。姿勢カードは左下、創作ラベルは右下で全視点共通。e2e の chip geometry も従来値を PASS |
 | 9 | PASS | `cam=free&az=120&el=25&dist=5` で state free、dist 5.000、el 25.0 を e2e 確認。`docs/screens/free-camera-url-az120.png` |
@@ -157,3 +206,4 @@ e2e 追加画像: `docs/screens/free-camera-show-drag.png`、`docs/screens/free-
 3. 水面 clamp はカメラを垂直方向へ持ち上げるため、大きな波の斜面へ強く降りたときだけ、利用者が指定した距離・仰角からわずかに離れる。水面を優先する意図的な制約である。
 4. SwiftShader の fps はフレーム数が少なく分散が大きい。実 GPU では変化なしだが、低性能実機では別途実測が必要である。
 5. URL パラメータは初期状態だけで、操作中の現在値を継続的にはシリアライズしない。再現撮影用という範囲に留めた。
+6. 慣性クリアは three 0.187.0 の OrbitControls が持つ `_sphericalDelta` / `_panOffset` / `_scale` に依存する。public API に「位置を変えずに慣性だけ消す」操作がないための狭い依存であり、e2e と単体テストで検出できるが、three 更新時には再確認が必要である。
