@@ -766,13 +766,21 @@ export function createScene(container, store) {
       boardFocus.copy(board.position);
     }
     // Small panes (narrow or short) squeeze the field of view, so the tuned camera distance
-    // leaves the board tiny. Pull the default camera in along the same aim so the board keeps
-    // a clear size; a full-size desktop pane keeps the tuned distance. Recomputed every frame,
-    // so "視点を戻す" always lands on the board-visible initial view for the current size.
+    // leaves the board tiny and edge-on poses collapse to a sliver. Keep the fitted distance,
+    // but aim from a higher tail-side quarter view where the deck stays readable; a full-size
+    // desktop pane keeps the tuned camera unchanged. Recomputed every frame, so "視点を戻す"
+    // always lands on the board-visible initial view for the current size.
     const fit = Math.min(1, Math.max(0.62, (w / h) / 1.5)) * Math.min(1, Math.max(0.72, h / 310));
     if (fit < 1) {
-      delta.copy(defaultPosition).sub(defaultTarget).multiplyScalar(fit);
-      defaultPosition.copy(defaultTarget).add(delta);
+      delta.copy(defaultPosition).sub(defaultTarget);
+      const distance = delta.length() * fit;
+      const az = 225 * Math.PI / 180, el = 40 * Math.PI / 180;
+      const flat = distance * Math.cos(el);
+      defaultPosition.set(
+        defaultTarget.x + flat * Math.cos(az),
+        defaultTarget.y + distance * Math.sin(el),
+        defaultTarget.z + flat * Math.sin(az),
+      );
     }
     updateCameraRig(defaultPosition, defaultTarget, boardFocus, surfaceHeightAt);
     renderer.render(scene, camera);
