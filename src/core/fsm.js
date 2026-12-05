@@ -19,7 +19,7 @@ export const P = Object.freeze({
   TAKEOFF_MAX: 10,        // takeoff that does not settle within 2.5 s is abandoned
   RIDE_ENTER: 2,          // smooth attitude change right after the spike
   RIDE_EXIT_CALM: 12,     // 3 s of calm ends the ride
-  RIDE_EXIT_PERIODIC: 6,  // 1.5 s of strokes: paddling back out
+  RIDE_EXIT_PERIODIC: 7,  // 1.75 s of strokes: paddling back out
   WIPE_ENTER: 2,
   WIPE_EXIT: 4,
   DWELL_CAP: 16,          // dwell saturates here; must exceed every backdate

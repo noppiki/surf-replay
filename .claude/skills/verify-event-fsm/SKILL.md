@@ -35,7 +35,7 @@ Both take a few seconds (Node 24). `npm run verify:fsm` runs both.
 
 The check imports the real `step()` and `segmentWindows()` and explores them. There is no hand-written model to drift. TLA+ was not used because the code is a pure function over a finite state, so exhaustive exploration of the code itself answers the same question with no translation step.
 
-- `step()`: breadth-first search over every reachable state. Counters saturate at P.DWELL_CAP and P.STILL_CAP, so the 3,221 states cover every input sequence of any length.
+- `step()`: breadth-first search over every reachable state. Counters saturate at P.DWELL_CAP and P.STILL_CAP, so the 3,241 states cover every input sequence of any length.
 - `segmentWindows()`: every observation sequence up to length 8 (2,015,538 sequences over 6 observations), plus 20,000 random runs of length 240 built from repeated observations. This part is bounded and is not a proof for longer sequences.
 - Not covered: the classifier thresholds in src/core/features.js, turn counting in src/core/events.js, and whether the observations are right for real surf data. Those are scored against synthetic ground truth by `node scripts/score-detector.mjs` and test/events.test.mjs.
 
@@ -52,5 +52,5 @@ History: the first version of this check missed a scratch break where CHAOS duri
 ## Coverage record
 
 - Files: src/core/fsm.js (step, initialState, TABLE, P, segmentWindows)
-- Last confirmed: 2026-12-05, sha256 of src/core/fsm.js starts with `195833525625a8b5`.
+- Last confirmed: 2026-12-05, sha256 of src/core/fsm.js starts with `103977da258f9504`.
 - Check: `shasum -a 256 src/core/fsm.js`. If it differs from the recorded hash, rerun both commands above. Update the hash here only after both pass and the table above still describes the code.
